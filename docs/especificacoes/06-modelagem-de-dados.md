@@ -10,8 +10,8 @@ Para suportar pagamentos parciais (máx. 3 por parcela), cascata em parcelas fut
 * `id` (UUID, PK), `nome_completo`, `cpf` (Unique, nullable para criação do 1º admin via Dashboard), `email`, `matricula_ou_turma`, `role` (`'admin' | 'aluno'`), `precisa_trocar_senha` (Boolean, default `true`), `saldo_credito` (Numeric(10,2), default `0.00` — aceita valores positivos, zero ou **negativos** quando o 3º pagamento de uma parcela for menor que o restante), `ativo` (Boolean, default `true` — alunos com histórico são desativados e não excluídos), `created_at`.
 * *(Nota de Segurança: O aluno não possui permissão de `UPDATE` direto em `perfis`; a marcação de troca de senha ocorre via função RPC `marcar_senha_trocada()`).*
 
-## 2. `parcelas` (Cobranças geradas individualmente ou em lote)
-* `id` (UUID, PK), `aluno_id` (FK -> `perfis.id`), `descricao` (ex: "Mensalidade Outubro/2026"), `mes_referencia` (ex: `'2026-10'`), `valor_original` (Numeric(10,2)), `valor_pago_acumulado` (Numeric(10,2), default `0.00`), `data_vencimento` (Date), `status` (`'pendente' | 'pago'`), `lote_id` (UUID opcional para rastrear lançamentos em lote), `criado_por` (FK -> `perfis.id`), `created_at`.
+## 2. `parcelas` (Cobranças geradas individualmente, em lote, carnê ou recorrência)
+* `id` (UUID, PK), `aluno_id` (FK -> `perfis.id`), `descricao` (ex: "Mensalidade Outubro/2026"), `mes_referencia` (ex: `'2026-10'`), `valor_original` (Numeric(10,2)), `valor_pago_acumulado` (Numeric(10,2), default `0.00`), `data_vencimento` (Date), `status` (`'pendente' | 'pago'`), `lote_id` (UUID opcional para rastrear lançamentos em lote/carnê), `regra_recorrencia_id` (UUID opcional FK -> `regras_recorrencia.id`), `criado_por` (FK -> `perfis.id`), `created_at`.
 * *(Nota: O estado "Atrasado" é calculado via View SQL `vw_parcelas_situacao` considerando o fuso `America/Sao_Paulo` quando `status = 'pendente'` e `data_vencimento < data_atual_brasilia`).*
 
 ## 3. `pagamentos` (Envio do comprovante pelo aluno)
@@ -27,3 +27,7 @@ Para suportar pagamentos parciais (máx. 3 por parcela), cascata em parcelas fut
 
 ## 6. `configuracoes_atletica` (Dados do PIX Estático da Atlética)
 * `id` (Int, PK, registro único), `chave_pix` (Text), `tipo_chave` (`'cpf' | 'cnpj' | 'email' | 'telefone' | 'aleatoria'`), `nome_beneficiario` (Text, máx. 25 caracteres sem acento para padrão BR Code), `cidade_beneficiario` (Text, máx. 15 caracteres), `updated_at`, `atualizado_por` (FK -> `perfis.id`).
+
+## 7. `regras_recorrencia` (Cobranças Automáticas Mensais — `pg_cron`)
+* `id` (UUID, PK), `descricao_base` (Text, 3..80 chars), `valor_original` (Numeric(10,2)), `dia_vencimento` (Int `1..28`), `turma_filtro` (Text, nullable — `null` aplica a todos os alunos ativos), `mes_inicio` (`YYYY-MM`), `mes_fim` (`YYYY-MM`, nullable para cobrança contínua), `ativa` (Boolean, default `true`), `ultima_execucao_mes` (`YYYY-MM`, nullable), `criado_por` (FK -> `perfis.id`), `created_at`.
+* *(Execução automática via `pg_cron` todo dia 1º às 08h00 BRT chamando a função idempotente `processar_regras_recorrencia()`, além de execução manual sob demanda pelo Tesoureiro).*

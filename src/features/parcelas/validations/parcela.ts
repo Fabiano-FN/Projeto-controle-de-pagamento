@@ -1,5 +1,5 @@
 /**
- * Utilitários de formatação e validação para o módulo de Parcelas.
+ * Utilitários de formatação, cálculo de calendário (carnê) e validação para o módulo de Parcelas.
  */
 
 const MESES_PT_BR = [
@@ -34,6 +34,65 @@ export function formatMesReferencia(mesRef: string): string {
  */
 export function suggestDescricaoForMes(mesRef: string): string {
   return `Mensalidade ${formatMesReferencia(mesRef)}`;
+}
+
+/**
+ * Soma `offset` meses a uma string "YYYY-MM" (ex: "2026-12" + 1 -> "2027-01").
+ */
+export function addMonthsToYearMonth(mesRef: string, offset: number): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(mesRef);
+  if (!match) return mesRef;
+  const totalMonths = Number(match[1]) * 12 + (Number(match[2]) - 1) + offset;
+  const year = Math.floor(totalMonths / 12);
+  const month = (totalMonths % 12) + 1;
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+/**
+ * Constrói uma data "YYYY-MM-DD" válida para um mês e dia desejados,
+ * ajustando automaticamente caso o mês tenha menos dias (ex: dia 31 em fevereiro -> 28/29).
+ */
+export function buildDueDateForMes(mesRef: string, desiredDay: number): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(mesRef);
+  if (!match) return `${mesRef}-10`;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const lastDayOfMonth = new Date(year, month, 0).getDate();
+  const safeDay = Math.min(Math.max(1, desiredDay), lastDayOfMonth);
+  return `${year}-${String(month).padStart(2, "0")}-${String(safeDay).padStart(
+    2,
+    "0"
+  )}`;
+}
+
+/**
+ * Adapta a descrição para cada mês de um carnê:
+ * - Se totalMeses === 1: mantém a descrição exata.
+ * - Se totalMeses > 1 e a descrição contém o nome do mês inicial (ex: "Mensalidade Dezembro/2026"),
+ *   substitui pelo mês correspondente ("Mensalidade Janeiro/2027").
+ * - Caso contrário, anexa " — Mês/Ano" (ex: "Taxa Academia — Janeiro/2027").
+ */
+export function buildDescricaoParaMes(
+  descricaoBase: string,
+  mesInicial: string,
+  mesAtual: string,
+  totalMeses: number
+): string {
+  const trimmed = descricaoBase.trim();
+  if (totalMeses <= 1) return trimmed;
+
+  const labelInicial = formatMesReferencia(mesInicial);
+  const labelAtual = formatMesReferencia(mesAtual);
+
+  if (trimmed.toLowerCase().includes(labelInicial.toLowerCase())) {
+    const regex = new RegExp(
+      labelInicial.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+      "gi"
+    );
+    return trimmed.replace(regex, labelAtual);
+  }
+
+  return `${trimmed} — ${labelAtual}`;
 }
 
 /**

@@ -12,13 +12,18 @@ import {
   Square,
   Wallet,
   Calendar,
+  CalendarClock,
+  Receipt,
 } from "lucide-react";
 import {
   lancarParcelasAction,
   editarParcelaAction,
   excluirParcelaAction,
+  excluirParcelasSelecionadasAction,
+  excluirLoteParcelasAction,
 } from "@/features/parcelas/actions/parcelas-actions";
 import {
+  addMonthsToYearMonth,
   formatCurrencyBRL,
   formatDateBR,
   formatMesReferencia,
@@ -27,6 +32,10 @@ import {
   parseCurrencyInput,
   suggestDescricaoForMes,
 } from "@/features/parcelas/validations/parcela";
+import {
+  RegrasRecorrenciaPanel,
+  type RegraRecorrenciaRow,
+} from "@/features/parcelas/components/regras-recorrencia-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -78,12 +87,21 @@ export interface ParcelaRow {
 interface ParcelasManagerProps {
   alunosAtivos: AlunoAtivoOption[];
   initialParcelas: ParcelaRow[];
+  regrasRecorrencia: RegraRecorrenciaRow[];
+  migrationMissing: boolean;
 }
 
 export function ParcelasManager({
   alunosAtivos,
   initialParcelas,
+  regrasRecorrencia,
+  migrationMissing,
 }: ParcelasManagerProps) {
+  // Controle de Abas ("Parcelas Lançadas" vs "Cobranças Automáticas")
+  const [activeTab, setActiveTab] = useState<"lancadas" | "automaticas">(
+    "lancadas"
+  );
+
   // Filtros da tabela de parcelas
   const [searchTerm, setSearchTerm] = useState("");
   const [mesFiltro, setMesFiltro] = useState("todos");
@@ -108,6 +126,7 @@ export function ParcelasManager({
   const [descricaoEditadaManualmente, setDescricaoEditadaManualmente] =
     useState(false);
   const [valorStr, setValorStr] = useState("");
+  const [quantidadeMeses, setQuantidadeMeses] = useState("1");
   const [dataVencimento, setDataVencimento] = useState(
     getDefaultDueDateForMes(defaultMes)
   );
@@ -126,11 +145,20 @@ export function ParcelasManager({
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
-  // Estado do Modal de Exclusão (Regra 1A)
+  // Estado do Modal de Exclusão (Regra 1A + Escopo de Carnê/Lote)
   const [deletingParcela, setDeletingParcela] = useState<ParcelaRow | null>(
     null
   );
+  const [deleteScope, setDeleteScope] = useState<
+    "unica" | "a_partir_mes" | "lote_inteiro"
+  >("unica");
+  const [deleteMesCorte, setDeleteMesCorte] = useState("");
   const [deleteLoading, setDeleteLoading] = useState(false);
+
+  // Seleção múltipla na tabela (Bulk Delete)
+  const [selectedParcelaIds, setSelectedParcelaIds] = useState<string[]>([]);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleteLoading, setBulkDeleteLoading] = useState(false);
 
   // Opções únicas para filtros
   const turmasDisponiveis = useMemo(() => {
@@ -262,6 +290,12 @@ export function ParcelasManager({
       return;
     }
 
+    const qtdMesesNum = Math.floor(Number(quantidadeMeses) || 1);
+    if (qtdMesesNum < 1 || qtdMesesNum > 24) {
+      setCreateError("A quantidade de meses do carnê deve estar entre 1 e 24.");
+      return;
+    }
+
     setCreateLoading(true);
     const result = await lancarParcelasAction({
       descricao,
@@ -269,6 +303,7 @@ export function ParcelasManager({
       valorOriginal: valorNumero,
       dataVencimento,
       alunoIds: selectedAlunoIds,
+      quantidadeMeses: qtdMesesNum,
     });
     setCreateLoading(false);
 
@@ -277,11 +312,20 @@ export function ParcelasManager({
       return;
     }
 
-    const { criadas, ignoradasDuplicadas, abatidasPorSaldo, quitadasPorSaldo } =
-      result.data;
+    const {
+      criadas,
+      ignoradasDuplicadas,
+      abatidasPorSaldo,
+      quitadasPorSaldo,
+      mesesGerados,
+    } = result.data;
 
     const partes: string[] = [
-      `${criadas} ${criadas === 1 ? "parcela lançada" : "parcelas lançadas"} com sucesso.`,
+      `${criadas} ${
+        criadas === 1 ? "parcela lançada" : "parcelas lançadas"
+      } com sucesso${
+        mesesGerados > 1 ? ` (carnê de ${mesesGerados} meses)` : ""
+      }.`,
     ];
     if (abatidasPorSaldo > 0) {
       partes.push(
@@ -292,15 +336,16 @@ export function ParcelasManager({
     }
     if (ignoradasDuplicadas > 0) {
       partes.push(
-        `${ignoradasDuplicadas} ${
-          ignoradasDuplicadas === 1 ? "aluno ignorado" : "alunos ignorados"
-        } por já possuir cobrança idêntica neste mês.`
+        `${ignoradasDuplicadas} ignorada${
+          ignoradasDuplicadas === 1 ? "" : "s"
+        } por já possuir cobrança idêntica no mês.`
       );
     }
 
     setCreateOpen(false);
     setSelectedAlunoIds([]);
     setValorStr("");
+    setQuantidadeMeses("1");
     setBuscaAlunoModal("");
     setTurmaModalFiltro("todas");
     setFeedbackBanner({ type: "success", message: partes.join(" ") });
@@ -348,25 +393,166 @@ export function ParcelasManager({
     });
   }
 
-  async function handleConfirmDelete() {
-    if (!deletingParcela) return;
-    setDeleteLoading(true);
-    const result = await excluirParcelaAction(deletingParcela.id);
-    setDeleteLoading(false);
+  function isParcelaElegivelExclusao(p: ParcelaRow): boolean {
+    return (
+      Number(p.valor_pago_acumulado) === 0 &&
+      p.qtd_alocacoes === 0 &&
+      !p.tem_pagamento_em_analise
+    );
+  }
 
-    if (!result.success) {
-      setDeletingParcela(null);
+  function openDeleteModal(parcela: ParcelaRow) {
+    setDeletingParcela(parcela);
+    setDeleteScope("unica");
+    setDeleteMesCorte(parcela.mes_referencia);
+  }
+
+  // Informações do lote da parcela em exclusão (para prévia em tempo real)
+  const loteDeleteInfo = useMemo(() => {
+    if (!deletingParcela?.lote_id) return null;
+    const todasDoLote = initialParcelas.filter(
+      (p) => p.lote_id === deletingParcela.lote_id
+    );
+    const mesesDoLote = Array.from(
+      new Set(todasDoLote.map((p) => p.mes_referencia))
+    ).sort();
+
+    const elegiveisInteiro = todasDoLote.filter(isParcelaElegivelExclusao);
+    const preservadasInteiro = todasDoLote.length - elegiveisInteiro.length;
+
+    const doCorte = deleteMesCorte
+      ? todasDoLote.filter((p) => p.mes_referencia >= deleteMesCorte)
+      : todasDoLote;
+    const elegiveisCorte = doCorte.filter(isParcelaElegivelExclusao);
+    const preservadasCorte = doCorte.length - elegiveisCorte.length;
+
+    return {
+      totalLote: todasDoLote.length,
+      mesesDoLote,
+      elegiveisInteiro: elegiveisInteiro.length,
+      preservadasInteiro,
+      elegiveisCorte: elegiveisCorte.length,
+      preservadasCorte,
+    };
+  }, [deletingParcela, initialParcelas, deleteMesCorte]);
+
+  // Parcelas filtradas elegíveis para seleção múltipla
+  const parcelasFiltradasElegiveis = useMemo(
+    () => parcelasFiltradas.filter(isParcelaElegivelExclusao),
+    [parcelasFiltradas]
+  );
+
+  const allFilteredEligibleSelected =
+    parcelasFiltradasElegiveis.length > 0 &&
+    parcelasFiltradasElegiveis.every((p) => selectedParcelaIds.includes(p.id));
+
+  function toggleParcelaSelection(parcelaId: string) {
+    setSelectedParcelaIds((prev) =>
+      prev.includes(parcelaId)
+        ? prev.filter((id) => id !== parcelaId)
+        : [...prev, parcelaId]
+    );
+  }
+
+  function toggleSelectAllFilteredParcelas() {
+    const idsElegiveis = parcelasFiltradasElegiveis.map((p) => p.id);
+    if (allFilteredEligibleSelected) {
+      setSelectedParcelaIds((prev) =>
+        prev.filter((id) => !idsElegiveis.includes(id))
+      );
+    } else {
+      setSelectedParcelaIds((prev) =>
+        Array.from(new Set([...prev, ...idsElegiveis]))
+      );
+    }
+  }
+
+  async function handleConfirmBulkDelete() {
+    if (selectedParcelaIds.length === 0) return;
+    setBulkDeleteLoading(true);
+    const result = await excluirParcelasSelecionadasAction(selectedParcelaIds);
+    setBulkDeleteLoading(false);
+
+    if (!result.success || !result.data) {
+      setBulkDeleteOpen(false);
       setFeedbackBanner({
         type: "error",
-        message: result.error ?? "Não foi possível excluir a parcela.",
+        message:
+          result.error ?? "Não foi possível excluir as parcelas selecionadas.",
       });
       return;
     }
 
+    const { excluidas, preservadas } = result.data;
+    setBulkDeleteOpen(false);
+    setSelectedParcelaIds([]);
+    setFeedbackBanner({
+      type: "success",
+      message: `${excluidas} ${
+        excluidas === 1 ? "parcela excluída" : "parcelas excluídas"
+      } com sucesso.${
+        preservadas > 0
+          ? ` ${preservadas} preservada(s) por já possuírem pagamento/análise.`
+          : ""
+      }`,
+    });
+  }
+
+  async function handleConfirmDelete() {
+    if (!deletingParcela) return;
+    setDeleteLoading(true);
+
+    if (deleteScope === "unica" || !deletingParcela.lote_id) {
+      const result = await excluirParcelaAction(deletingParcela.id);
+      setDeleteLoading(false);
+
+      if (!result.success) {
+        setDeletingParcela(null);
+        setFeedbackBanner({
+          type: "error",
+          message: result.error ?? "Não foi possível excluir a parcela.",
+        });
+        return;
+      }
+
+      setSelectedParcelaIds((prev) =>
+        prev.filter((id) => id !== deletingParcela.id)
+      );
+      setDeletingParcela(null);
+      setFeedbackBanner({
+        type: "success",
+        message: "Parcela excluída com sucesso.",
+      });
+      return;
+    }
+
+    const result = await excluirLoteParcelasAction({
+      loteId: deletingParcela.lote_id,
+      mesCorte: deleteScope === "a_partir_mes" ? deleteMesCorte : null,
+    });
+    setDeleteLoading(false);
+
+    if (!result.success || !result.data) {
+      setDeletingParcela(null);
+      setFeedbackBanner({
+        type: "error",
+        message: result.error ?? "Não foi possível excluir o lote/carnê.",
+      });
+      return;
+    }
+
+    const { excluidas, preservadas } = result.data;
+    setSelectedParcelaIds([]);
     setDeletingParcela(null);
     setFeedbackBanner({
       type: "success",
-      message: "Parcela excluída com sucesso.",
+      message: `${excluidas} ${
+        excluidas === 1 ? "parcela do lote excluída" : "parcelas do lote excluídas"
+      } com sucesso.${
+        preservadas > 0
+          ? ` ${preservadas} preservada(s) por já possuírem pagamento/análise.`
+          : ""
+      }`,
     });
   }
 
@@ -374,238 +560,322 @@ export function ParcelasManager({
     alunosFiltradosModal.length > 0 &&
     alunosFiltradosModal.every((a) => selectedAlunoIds.includes(a.id));
 
+  const qtdMesesPreview = Math.min(
+    24,
+    Math.max(1, Math.floor(Number(quantidadeMeses) || 1))
+  );
+  const mesFinalPreview = addMonthsToYearMonth(
+    mesReferencia,
+    qtdMesesPreview - 1
+  );
+  const regrasAtivasCount = regrasRecorrencia.filter((r) => r.ativa).length;
+
   return (
     <div className="space-y-6">
-      {/* Cabeçalho e botão de Lançar Parcelas */}
+      {/* Cabeçalho e Abas ("Parcelas Lançadas" vs "Cobranças Automáticas") */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h2 className="text-2xl font-bold text-slate-900">
-            Lançamento de Parcelas
+            Parcelas e Cobranças
           </h2>
           <p className="text-sm text-slate-500">
-            Lance mensalidades e cobranças individuais ou em lote para os alunos
-            ativos da Atlética.
+            Lance cobranças avulsas, carnês por período ou configure cobranças
+            automáticas mensais.
           </p>
         </div>
 
-        <Dialog
-          open={createOpen}
-          onOpenChange={(open) => {
-            setCreateOpen(open);
-            setCreateError(null);
-          }}
-        >
-          <DialogTrigger asChild>
-            <Button disabled={alunosAtivos.length === 0}>
-              <PlusCircle className="h-4 w-4" />
-              Lançar Cobrança / Parcelas
-            </Button>
-          </DialogTrigger>
+        {activeTab === "lancadas" && (
+          <Dialog
+            open={createOpen}
+            onOpenChange={(open) => {
+              setCreateOpen(open);
+              setCreateError(null);
+            }}
+          >
+            <DialogTrigger asChild>
+              <Button disabled={alunosAtivos.length === 0}>
+                <PlusCircle className="h-4 w-4" />
+                Lançar Cobrança / Carnê
+              </Button>
+            </DialogTrigger>
 
-          <DialogContent className="sm:max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>Lançar Parcelas (Individual ou em Lote)</DialogTitle>
-              <DialogDescription>
-                Defina os dados da cobrança e marque os alunos que receberão
-                esta parcela. Alunos com saldo positivo terão abatimento
-                automático.
-              </DialogDescription>
-            </DialogHeader>
+            <DialogContent className="sm:max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>
+                  Lançar Parcelas (Avulso, Lote ou Carnê por Período)
+                </DialogTitle>
+                <DialogDescription>
+                  Defina os dados da cobrança, o período de meses e marque os
+                  alunos. Alunos com saldo positivo terão abatimento automático.
+                </DialogDescription>
+              </DialogHeader>
 
-            <form onSubmit={handleCreateSubmit} className="space-y-4 pt-1">
-              {createError && (
-                <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{createError}</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="mes-ref">Mês de Referência *</Label>
-                  <Input
-                    id="mes-ref"
-                    type="month"
-                    value={mesReferencia}
-                    onChange={(e) => handleMesChange(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="vencimento">Data de Vencimento *</Label>
-                  <Input
-                    id="vencimento"
-                    type="date"
-                    value={dataVencimento}
-                    onChange={(e) => setDataVencimento(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className="flex flex-col gap-1.5 sm:col-span-2">
-                  <Label htmlFor="descricao">Descrição da Cobrança *</Label>
-                  <Input
-                    id="descricao"
-                    placeholder="Ex.: Mensalidade Dezembro/2026"
-                    value={descricao}
-                    onChange={(e) => {
-                      setDescricao(e.target.value);
-                      setDescricaoEditadaManualmente(true);
-                    }}
-                    required
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="valor">Valor (R$) *</Label>
-                  <Input
-                    id="valor"
-                    placeholder="100,00"
-                    inputMode="decimal"
-                    value={valorStr}
-                    onChange={(e) => setValorStr(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Seleção de Alunos */}
-              <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">
-                      Selecionar Alunos ({selectedAlunoIds.length} de{" "}
-                      {alunosAtivos.length})
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      Filtre por turma ou marque individualmente quem entrará no
-                      lote.
-                    </p>
+              <form onSubmit={handleCreateSubmit} className="space-y-4 pt-1">
+                {createError && (
+                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{createError}</span>
                   </div>
+                )}
 
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleSelectAllFiltered}
-                    disabled={alunosFiltradosModal.length === 0}
-                  >
-                    {allVisibleSelected ? (
-                      <>
-                        <Square className="h-3.5 w-3.5" />
-                        Desmarcar Visíveis
-                      </>
-                    ) : (
-                      <>
-                        <CheckSquare className="h-3.5 w-3.5 text-emerald-700" />
-                        Selecionar Todos
-                      </>
-                    )}
-                  </Button>
-                </div>
-
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <div className="relative flex-1">
-                    <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="mes-ref">Mês Inicial *</Label>
                     <Input
-                      placeholder="Buscar aluno por nome..."
-                      value={buscaAlunoModal}
-                      onChange={(e) => setBuscaAlunoModal(e.target.value)}
-                      className="bg-white pl-9"
+                      id="mes-ref"
+                      type="month"
+                      value={mesReferencia}
+                      onChange={(e) => handleMesChange(e.target.value)}
+                      required
                     />
                   </div>
 
-                  <select
-                    value={turmaModalFiltro}
-                    onChange={(e) => setTurmaModalFiltro(e.target.value)}
-                    className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  >
-                    <option value="todas">Todas as turmas</option>
-                    {turmasDisponiveis.map((turma) => (
-                      <option key={turma} value={turma}>
-                        {turma}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="vencimento">1º Vencimento *</Label>
+                    <Input
+                      id="vencimento"
+                      type="date"
+                      value={dataVencimento}
+                      onChange={(e) => setDataVencimento(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="qtd-meses">Repetir (Meses) *</Label>
+                    <Input
+                      id="qtd-meses"
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={quantidadeMeses}
+                      onChange={(e) => setQuantidadeMeses(e.target.value)}
+                      required
+                    />
+                  </div>
                 </div>
 
-                <div className="max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200 bg-white">
-                  {alunosFiltradosModal.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-slate-500">
-                      Nenhum aluno ativo encontrado com esse filtro.
+                {qtdMesesPreview > 1 && (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
+                    <strong>Modo Carnê:</strong> serão criadas{" "}
+                    <strong>{qtdMesesPreview} parcelas</strong> por aluno (de{" "}
+                    <strong>{formatMesReferencia(mesReferencia)}</strong> até{" "}
+                    <strong>{formatMesReferencia(mesFinalPreview)}</strong>),
+                    mantendo o mesmo dia de vencimento.
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div className="flex flex-col gap-1.5 sm:col-span-2">
+                    <Label htmlFor="descricao">Descrição da Cobrança *</Label>
+                    <Input
+                      id="descricao"
+                      placeholder="Ex.: Mensalidade Dezembro/2026"
+                      value={descricao}
+                      onChange={(e) => {
+                        setDescricao(e.target.value);
+                        setDescricaoEditadaManualmente(true);
+                      }}
+                      required
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="valor">Valor (R$) *</Label>
+                    <Input
+                      id="valor"
+                      placeholder="100,00"
+                      inputMode="decimal"
+                      value={valorStr}
+                      onChange={(e) => setValorStr(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Seleção de Alunos */}
+                <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">
+                        Selecionar Alunos ({selectedAlunoIds.length} de{" "}
+                        {alunosAtivos.length})
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Filtre por turma ou marque individualmente quem entrará
+                        no lote.
+                      </p>
                     </div>
-                  ) : (
-                    alunosFiltradosModal.map((aluno) => {
-                      const checked = selectedAlunoIds.includes(aluno.id);
-                      const saldo = Number(aluno.saldo_credito ?? 0);
 
-                      return (
-                        <label
-                          key={aluno.id}
-                          className={`flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-sm transition-colors ${
-                            checked ? "bg-emerald-50/70" : "hover:bg-slate-50"
-                          }`}
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleAlunoSelection(aluno.id)}
-                              className="h-4 w-4 rounded border-slate-300 accent-emerald-700"
-                            />
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-slate-900">
-                                {aluno.nome_completo}
-                              </p>
-                              <p className="truncate text-xs text-slate-500">
-                                {aluno.matricula_ou_turma || "Sem turma"} •{" "}
-                                {aluno.email}
-                              </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleSelectAllFiltered}
+                      disabled={alunosFiltradosModal.length === 0}
+                    >
+                      {allVisibleSelected ? (
+                        <>
+                          <Square className="h-3.5 w-3.5" />
+                          Desmarcar Visíveis
+                        </>
+                      ) : (
+                        <>
+                          <CheckSquare className="h-3.5 w-3.5 text-emerald-700" />
+                          Selecionar Todos
+                        </>
+                      )}
+                    </Button>
+                  </div>
+
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <div className="relative flex-1">
+                      <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                      <Input
+                        placeholder="Buscar aluno por nome..."
+                        value={buscaAlunoModal}
+                        onChange={(e) => setBuscaAlunoModal(e.target.value)}
+                        className="bg-white pl-9"
+                      />
+                    </div>
+
+                    <select
+                      value={turmaModalFiltro}
+                      onChange={(e) => setTurmaModalFiltro(e.target.value)}
+                      className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    >
+                      <option value="todas">Todas as turmas</option>
+                      {turmasDisponiveis.map((turma) => (
+                        <option key={turma} value={turma}>
+                          {turma}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200 bg-white">
+                    {alunosFiltradosModal.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-slate-500">
+                        Nenhum aluno ativo encontrado com esse filtro.
+                      </div>
+                    ) : (
+                      alunosFiltradosModal.map((aluno) => {
+                        const checked = selectedAlunoIds.includes(aluno.id);
+                        const saldo = Number(aluno.saldo_credito ?? 0);
+
+                        return (
+                          <label
+                            key={aluno.id}
+                            className={`flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-sm transition-colors ${
+                              checked ? "bg-emerald-50/70" : "hover:bg-slate-50"
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleAlunoSelection(aluno.id)}
+                                className="h-4 w-4 rounded border-slate-300 accent-emerald-700"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate font-medium text-slate-900">
+                                  {aluno.nome_completo}
+                                </p>
+                                <p className="truncate text-xs text-slate-500">
+                                  {aluno.matricula_ou_turma || "Sem turma"} •{" "}
+                                  {aluno.email}
+                                </p>
+                              </div>
                             </div>
-                          </div>
 
-                          {saldo > 0 && (
-                            <span
-                              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800"
-                              title="Este aluno possui crédito positivo que será abatido automaticamente desta parcela"
-                            >
-                              <Wallet className="h-3 w-3" />
-                              Crédito {formatCurrencyBRL(saldo)}
-                            </span>
-                          )}
-                        </label>
-                      );
-                    })
-                  )}
+                            {saldo > 0 && (
+                              <span
+                                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800"
+                                title="Este aluno possui crédito positivo que será abatido automaticamente desta parcela"
+                              >
+                                <Wallet className="h-3 w-3" />
+                                Crédito {formatCurrencyBRL(saldo)}
+                              </span>
+                            )}
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setCreateOpen(false)}
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={createLoading || selectedAlunoIds.length === 0}
-                >
-                  {createLoading
-                    ? "Lançando..."
-                    : selectedAlunoIds.length <= 1
-                    ? "Lançar Parcela"
-                    : `Lançar para ${selectedAlunoIds.length} Alunos`}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setCreateOpen(false)}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={createLoading || selectedAlunoIds.length === 0}
+                  >
+                    {createLoading
+                      ? "Lançando..."
+                      : qtdMesesPreview > 1
+                      ? `Gerar ${
+                          selectedAlunoIds.length * qtdMesesPreview
+                        } Parcelas (Carnê)`
+                      : selectedAlunoIds.length <= 1
+                      ? "Lançar Parcela"
+                      : `Lançar para ${selectedAlunoIds.length} Alunos`}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        )}
       </div>
+
+      {/* Barra de Abas */}
+      <div className="flex items-center gap-2 border-b border-slate-200">
+        <button
+          type="button"
+          onClick={() => setActiveTab("lancadas")}
+          className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+            activeTab === "lancadas"
+              ? "border-emerald-700 text-emerald-800"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          <Receipt className="h-4 w-4" />
+          Parcelas Lançadas
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+            {initialParcelas.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("automaticas")}
+          className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+            activeTab === "automaticas"
+              ? "border-emerald-700 text-emerald-800"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          <CalendarClock className="h-4 w-4" />
+          Cobranças Automáticas
+          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">
+            {regrasAtivasCount} ativa{regrasAtivasCount === 1 ? "" : "s"}
+          </span>
+        </button>
+      </div>
+
+      {activeTab === "automaticas" ? (
+        <RegrasRecorrenciaPanel
+          regras={regrasRecorrencia}
+          turmasDisponiveis={turmasDisponiveis}
+          migrationMissing={migrationMissing}
+        />
+      ) : (
+        <>
 
       {/* Cards de Resumo */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -737,10 +1007,41 @@ export function ParcelasManager({
         </CardHeader>
 
         <CardContent>
+          {/* Barra Contextual de Ação em Massa (Bulk Actions Toolbar) */}
+          {selectedParcelaIds.length > 0 && (
+            <div className="mb-4 flex flex-col justify-between gap-2 rounded-lg border border-red-200 bg-red-50/80 px-4 py-2.5 text-sm sm:flex-row sm:items-center">
+              <span className="font-medium text-red-900">
+                {selectedParcelaIds.length}{" "}
+                {selectedParcelaIds.length === 1
+                  ? "parcela selecionada"
+                  : "parcelas selecionadas"}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedParcelaIds([])}
+                >
+                  Limpar Seleção
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setBulkDeleteOpen(true)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Excluir Selecionadas ({selectedParcelaIds.length})
+                </Button>
+              </div>
+            </div>
+          )}
+
           {parcelasFiltradas.length === 0 ? (
             <div className="rounded-lg border border-dashed border-slate-200 py-12 text-center text-sm text-slate-500">
               {initialParcelas.length === 0
-                ? 'Nenhuma parcela lançada ainda. Clique em "Lançar Cobrança / Parcelas" para começar.'
+                ? 'Nenhuma parcela lançada ainda. Clique em "Lançar Cobrança / Carnê" para começar.'
                 : "Nenhuma parcela encontrada para os filtros selecionados."}
             </div>
           ) : (
@@ -748,6 +1049,16 @@ export function ParcelasManager({
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 text-xs font-semibold uppercase text-slate-500">
+                    <th className="w-10 py-3 pr-2">
+                      <input
+                        type="checkbox"
+                        checked={allFilteredEligibleSelected}
+                        onChange={toggleSelectAllFilteredParcelas}
+                        disabled={parcelasFiltradasElegiveis.length === 0}
+                        title="Selecionar todas as parcelas sem movimentação do filtro atual"
+                        className="h-4 w-4 rounded border-slate-300 accent-emerald-700"
+                      />
+                    </th>
                     <th className="py-3 pr-4">Aluno</th>
                     <th className="px-4 py-3">Cobrança / Mês</th>
                     <th className="px-4 py-3">Vencimento</th>
@@ -759,12 +1070,32 @@ export function ParcelasManager({
                 <tbody className="divide-y divide-slate-100">
                   {parcelasFiltradas.map((parcela) => {
                     const podeEditarOuExcluir =
-                      Number(parcela.valor_pago_acumulado) === 0 &&
-                      parcela.qtd_alocacoes === 0 &&
-                      !parcela.tem_pagamento_em_analise;
+                      isParcelaElegivelExclusao(parcela);
+                    const isSelected = selectedParcelaIds.includes(parcela.id);
 
                     return (
-                      <tr key={parcela.id} className="hover:bg-slate-50/80">
+                      <tr
+                        key={parcela.id}
+                        className={
+                          isSelected
+                            ? "bg-red-50/40 hover:bg-red-50/70"
+                            : "hover:bg-slate-50/80"
+                        }
+                      >
+                        <td className="py-3 pr-2">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            disabled={!podeEditarOuExcluir}
+                            onChange={() => toggleParcelaSelection(parcela.id)}
+                            title={
+                              podeEditarOuExcluir
+                                ? "Selecionar para exclusão em massa"
+                                : "Parcela com movimentação está protegida"
+                            }
+                            className="h-4 w-4 rounded border-slate-300 accent-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
+                          />
+                        </td>
                         <td className="py-3 pr-4">
                           <div className="font-medium text-slate-900">
                             {parcela.aluno_nome}
@@ -852,11 +1183,13 @@ export function ParcelasManager({
                               type="button"
                               variant="ghost"
                               size="sm"
-                              onClick={() => setDeletingParcela(parcela)}
+                              onClick={() => openDeleteModal(parcela)}
                               disabled={!podeEditarOuExcluir}
                               title={
                                 podeEditarOuExcluir
-                                  ? "Excluir parcela"
+                                  ? parcela.lote_id
+                                    ? "Excluir parcela ou carnê/lote"
+                                    : "Excluir parcela"
                                   : "Parcela com movimentação não pode ser excluída"
                               }
                             >
@@ -958,26 +1291,123 @@ export function ParcelasManager({
         </DialogContent>
       </Dialog>
 
-      {/* Modal de Confirmação de Exclusão (Regra 1A) */}
+      {/* Modal de Confirmação de Exclusão (Individual ou Escopo de Carnê/Lote) */}
       <Dialog
         open={!!deletingParcela}
         onOpenChange={(open) => !open && setDeletingParcela(null)}
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Excluir Parcela</DialogTitle>
+            <DialogTitle>
+              {deletingParcela?.lote_id &&
+              loteDeleteInfo &&
+              loteDeleteInfo.totalLote > 1
+                ? "Excluir Parcela ou Carnê / Lote"
+                : "Excluir Parcela"}
+            </DialogTitle>
             <DialogDescription>
-              Tem certeza que deseja excluir a cobrança{" "}
-              <strong>{deletingParcela?.descricao}</strong> de{" "}
-              <strong>{deletingParcela?.aluno_nome}</strong> no valor de{" "}
-              <strong>
-                {deletingParcela
-                  ? formatCurrencyBRL(deletingParcela.valor_original)
-                  : ""}
-              </strong>
-              ? Esta ação será registrada na auditoria.
+              Cobrança: <strong>{deletingParcela?.descricao}</strong> —{" "}
+              <strong>{deletingParcela?.aluno_nome}</strong> (
+              {deletingParcela
+                ? formatCurrencyBRL(deletingParcela.valor_original)
+                : ""}
+              ).
             </DialogDescription>
           </DialogHeader>
+
+          {deletingParcela?.lote_id &&
+            loteDeleteInfo &&
+            loteDeleteInfo.totalLote > 1 && (
+              <div className="space-y-2.5 pt-1 text-sm">
+                <p className="text-xs font-semibold uppercase text-slate-500">
+                  Escolha o escopo da exclusão:
+                </p>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:bg-slate-50">
+                  <input
+                    type="radio"
+                    name="delete-scope"
+                    checked={deleteScope === "unica"}
+                    onChange={() => setDeleteScope("unica")}
+                    className="mt-0.5 accent-emerald-700"
+                  />
+                  <div>
+                    <p className="font-medium text-slate-900">
+                      Apenas esta parcela
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Remove somente esta cobrança individual.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:bg-slate-50">
+                  <input
+                    type="radio"
+                    name="delete-scope"
+                    checked={deleteScope === "a_partir_mes"}
+                    onChange={() => setDeleteScope("a_partir_mes")}
+                    className="mt-0.5 accent-emerald-700"
+                  />
+                  <div className="flex-1 space-y-2">
+                    <div>
+                      <p className="font-medium text-slate-900">
+                        Este carnê/lote a partir de um mês específico
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Ideal para corrigir a data final de um carnê (mantém os
+                        meses anteriores).
+                      </p>
+                    </div>
+
+                    {deleteScope === "a_partir_mes" && (
+                      <div className="space-y-1.5">
+                        <select
+                          value={deleteMesCorte}
+                          onChange={(e) => setDeleteMesCorte(e.target.value)}
+                          className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        >
+                          {loteDeleteInfo.mesesDoLote.map((mes) => (
+                            <option key={mes} value={mes}>
+                              A partir de {formatMesReferencia(mes)} (inclusive)
+                            </option>
+                          ))}
+                        </select>
+                        <p className="text-xs text-red-700">
+                          Serão excluídas{" "}
+                          <strong>{loteDeleteInfo.elegiveisCorte}</strong>{" "}
+                          parcela(s) sem movimentação
+                          {loteDeleteInfo.preservadasCorte > 0
+                            ? ` (${loteDeleteInfo.preservadasCorte} já paga(s)/em análise serão preservadas).`
+                            : "."}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:bg-slate-50">
+                  <input
+                    type="radio"
+                    name="delete-scope"
+                    checked={deleteScope === "lote_inteiro"}
+                    onChange={() => setDeleteScope("lote_inteiro")}
+                    className="mt-0.5 accent-emerald-700"
+                  />
+                  <div>
+                    <p className="font-medium text-slate-900">
+                      Todo o carnê/lote ({loteDeleteInfo.elegiveisInteiro}{" "}
+                      parcelas sem movimentação)
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {loteDeleteInfo.preservadasInteiro > 0
+                        ? `${loteDeleteInfo.preservadasInteiro} parcela(s) já paga(s)/em análise serão preservadas automaticamente.`
+                        : "Remove todas as parcelas criadas neste mesmo lançamento."}
+                    </p>
+                  </div>
+                </label>
+              </div>
+            )}
 
           <DialogFooter>
             <Button
@@ -994,11 +1424,59 @@ export function ParcelasManager({
               onClick={handleConfirmDelete}
               disabled={deleteLoading}
             >
-              {deleteLoading ? "Excluindo..." : "Confirmar Exclusão"}
+              {deleteLoading
+                ? "Excluindo..."
+                : deleteScope === "unica"
+                ? "Confirmar Exclusão"
+                : deleteScope === "a_partir_mes"
+                ? `Excluir a partir de ${formatMesReferencia(deleteMesCorte)}`
+                : "Excluir Lote / Carnê Inteiro"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Modal de Confirmação de Exclusão em Massa (Seleção Múltipla) */}
+      <Dialog
+        open={bulkDeleteOpen}
+        onOpenChange={(open) => !open && setBulkDeleteOpen(false)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Excluir Parcelas Selecionadas</DialogTitle>
+            <DialogDescription>
+              Tem certeza que deseja excluir{" "}
+              <strong>{selectedParcelaIds.length}</strong>{" "}
+              {selectedParcelaIds.length === 1 ? "parcela" : "parcelas"}? Apenas
+              parcelas sem pagamento ou comprovante em análise serão removidas,
+              e a operação será registrada na auditoria.
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setBulkDeleteOpen(false)}
+              disabled={bulkDeleteLoading}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmBulkDelete}
+              disabled={bulkDeleteLoading}
+            >
+              {bulkDeleteLoading
+                ? "Excluindo..."
+                : `Confirmar Exclusão (${selectedParcelaIds.length})`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+        </>
+      )}
     </div>
   );
 }

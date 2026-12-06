@@ -48,9 +48,10 @@
   - Abatimento automático na criação caso o aluno já possua `saldo_credito > 0`.
 - [x] **2.3. Configuração da Chave PIX da Atlética:**
   - Tela simples para o Tesoureiro definir/atualizar a Chave PIX da Atlética, nome do recebedor e cidade (usados na geração do QR Code PIX Estático).
-- [ ] **2.4. Cobranças Recorrentes (Carnê por Período + Geração Automática Mensal — Opção 1C):**
-  - **Carnê por período (1A):** Opção de repetir um lançamento por `X` meses consecutivos (ex.: 3, 6 ou 12 meses) para os alunos selecionados em 1 clique.
-  - **Geração automática mensal (1B):** Cadastro de regras de cobrança recorrente (valor, dia de vencimento, turma alvo ou todos os ativos, período definido com mês início/fim ou contínuo até pausar) executadas automaticamente todo mês via `pg_cron` no Supabase (100% gratuito), com abatimento automático de `saldo_credito > 0`.
+- [x] **2.4. Cobranças Recorrentes (Carnê por Período + Geração Automática Mensal — Opção 1C):**
+  - **Carnê por período (1A):** Opção de repetir um lançamento por `X` meses consecutivos (1 a 24 meses) para os alunos selecionados em 1 clique.
+  - **Exclusão em massa e por escopo de Carnê/Lote:** Seleção múltipla na tabela (combinada com filtros de mês, turma e aluno) e exclusão do carnê inteiro ou a partir de um mês de corte (preservando parcelas já pagas ou em análise).
+  - **Geração automática mensal (1B):** Cadastro de regras de cobrança recorrente (valor, dia de vencimento 1–28, turma alvo ou todos os ativos, período definido com mês início/fim ou contínuo até pausar) executadas automaticamente todo mês via `pg_cron` no Supabase (100% gratuito), com abatimento automático de `saldo_credito > 0`.
 
 ---
 

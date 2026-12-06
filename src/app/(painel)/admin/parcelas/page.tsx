@@ -4,6 +4,7 @@ import {
   type AlunoAtivoOption,
   type ParcelaRow,
 } from "@/features/parcelas/components/parcelas-manager";
+import { type RegraRecorrenciaRow } from "@/features/parcelas/components/regras-recorrencia-panel";
 
 interface RawParcelaView {
   id: string;
@@ -24,7 +25,7 @@ interface RawParcelaView {
 export default async function AdminParcelasPage() {
   const supabase = await createClient();
 
-  const [alunosRes, parcelasRes] = await Promise.all([
+  const [alunosRes, parcelasRes, regrasRes] = await Promise.all([
     supabase
       .from("perfis")
       .select("id, nome_completo, email, matricula_ou_turma, saldo_credito, ativo")
@@ -36,6 +37,12 @@ export default async function AdminParcelasPage() {
         "id, aluno_id, descricao, mes_referencia, valor_original, valor_pago_acumulado, valor_pendente, data_vencimento, status, situacao, qtd_alocacoes, tem_pagamento_em_analise, lote_id"
       )
       .order("data_vencimento", { ascending: false })
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("regras_recorrencia")
+      .select(
+        "id, descricao_base, valor_original, dia_vencimento, turma_filtro, mes_inicio, mes_fim, ativa, ultima_execucao_mes, created_at"
+      )
       .order("created_at", { ascending: false }),
   ]);
 
@@ -76,10 +83,20 @@ export default async function AdminParcelasPage() {
     };
   });
 
+  const migrationMissing = Boolean(regrasRes.error);
+  const regrasRecorrencia: RegraRecorrenciaRow[] = (regrasRes.data ?? []).map(
+    (r) => ({
+      ...r,
+      valor_original: Number(r.valor_original ?? 0),
+    })
+  );
+
   return (
     <ParcelasManager
       alunosAtivos={alunosAtivos}
       initialParcelas={initialParcelas}
+      regrasRecorrencia={regrasRecorrencia}
+      migrationMissing={migrationMissing}
     />
   );
 }
