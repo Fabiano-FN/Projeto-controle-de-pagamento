@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Users, ArrowRight } from "lucide-react";
+import { Users, Receipt, ArrowRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import {
   Card,
@@ -13,11 +13,17 @@ import { Button } from "@/components/ui/button";
 export default async function AdminHomePage() {
   const supabase = await createClient();
 
-  const { count: totalAlunosAtivos } = await supabase
-    .from("perfis")
-    .select("id", { count: "exact", head: true })
-    .eq("role", "aluno")
-    .eq("ativo", true);
+  const [alunosRes, parcelasPendentesRes] = await Promise.all([
+    supabase
+      .from("perfis")
+      .select("id", { count: "exact", head: true })
+      .eq("role", "aluno")
+      .eq("ativo", true),
+    supabase
+      .from("parcelas")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pendente"),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -45,13 +51,40 @@ export default async function AdminHomePage() {
           <CardContent className="flex items-center justify-between">
             <div>
               <p className="text-2xl font-bold text-slate-900">
-                {totalAlunosAtivos ?? 0}
+                {alunosRes.count ?? 0}
               </p>
               <p className="text-xs text-slate-500">alunos ativos cadastrados</p>
             </div>
             <Button asChild>
               <Link href="/admin/alunos">
                 Gerenciar Alunos
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-lg">Lançamento de Parcelas</CardTitle>
+              <Receipt className="h-5 w-5 text-emerald-700" />
+            </div>
+            <CardDescription>
+              Lançamento individual ou em lote com filtro por turma, abatimento
+              automático de saldo e controle de vencimentos.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex items-center justify-between">
+            <div>
+              <p className="text-2xl font-bold text-slate-900">
+                {parcelasPendentesRes.count ?? 0}
+              </p>
+              <p className="text-xs text-slate-500">parcelas em aberto</p>
+            </div>
+            <Button asChild>
+              <Link href="/admin/parcelas">
+                Gerenciar Parcelas
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </Button>

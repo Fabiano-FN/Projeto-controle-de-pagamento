@@ -43,7 +43,7 @@
   - Formulário para cadastrar aluno individualmente (Nome, CPF, E-mail, Turma/Matrícula), gerando senha provisória exibida na hora da criação.
   - Botão **"Copiar Credenciais para WhatsApp"** (já formatado com a URL do site, o e-mail e a senha provisória do aluno).
   - Botão **"Resetar Senha Provisória"** em 1 clique para o tesoureiro gerar uma nova senha temporária exibida na hora caso o aluno esqueça a senha (voltando `precisa_trocar_senha = true` e permitindo copiar a mensagem para o WhatsApp).
-- [ ] **2.2. Lançamento de Parcelas (Cobranças) em Lote e Individual:**
+- [x] **2.2. Lançamento de Parcelas (Cobranças) em Lote e Individual:**
   - Tela de lançamento com lista dos alunos ativos, botão **"Selecionar Todos"**, filtro por turma e checkboxes individuais para marcar/desmarcar quem entrará no lote (definindo Descrição, Mês de Referência, Valor e Data de Vencimento).
   - Abatimento automático na criação caso o aluno já possua `saldo_credito > 0`.
 - [ ] **2.3. Configuração da Chave PIX da Atlética:**

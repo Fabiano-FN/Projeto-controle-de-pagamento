@@ -23,7 +23,6 @@ const navItems = [
     label: "Parcelas",
     icon: Receipt,
     exact: false,
-    soon: "2.2",
   },
   {
     href: "/admin/configuracoes",
