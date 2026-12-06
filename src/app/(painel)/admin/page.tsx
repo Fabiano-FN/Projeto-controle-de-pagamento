@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Users, Receipt, ArrowRight } from "lucide-react";
+import { Users, Receipt, QrCode, ArrowRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import {
   Card,
@@ -8,12 +8,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 export default async function AdminHomePage() {
   const supabase = await createClient();
 
-  const [alunosRes, parcelasPendentesRes] = await Promise.all([
+  const [alunosRes, parcelasPendentesRes, pixRes] = await Promise.all([
     supabase
       .from("perfis")
       .select("id", { count: "exact", head: true })
@@ -23,7 +24,16 @@ export default async function AdminHomePage() {
       .from("parcelas")
       .select("id", { count: "exact", head: true })
       .eq("status", "pendente"),
+    supabase
+      .from("configuracoes_atletica")
+      .select("chave_pix, nome_beneficiario")
+      .eq("id", 1)
+      .single(),
   ]);
+
+  const pixConfigurado = Boolean(
+    pixRes.data?.chave_pix && pixRes.data?.nome_beneficiario
+  );
 
   return (
     <div className="space-y-6">
@@ -36,7 +46,7 @@ export default async function AdminHomePage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between">
@@ -45,19 +55,19 @@ export default async function AdminHomePage() {
             </div>
             <CardDescription>
               Pré-cadastro individual, edição de turma/CPF e reset de senha
-              provisória com cópia rápida para WhatsApp.
+              provisória com cópia para WhatsApp.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex items-center justify-between">
+          <CardContent className="flex items-center justify-between gap-2">
             <div>
               <p className="text-2xl font-bold text-slate-900">
                 {alunosRes.count ?? 0}
               </p>
-              <p className="text-xs text-slate-500">alunos ativos cadastrados</p>
+              <p className="text-xs text-slate-500">alunos ativos</p>
             </div>
-            <Button asChild>
+            <Button asChild size="sm">
               <Link href="/admin/alunos">
-                Gerenciar Alunos
+                Gerenciar
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </Button>
@@ -71,20 +81,49 @@ export default async function AdminHomePage() {
               <Receipt className="h-5 w-5 text-emerald-700" />
             </div>
             <CardDescription>
-              Lançamento individual ou em lote com filtro por turma, abatimento
-              automático de saldo e controle de vencimentos.
+              Lançamento individual ou em lote com filtro por turma e abatimento
+              automático de saldo.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex items-center justify-between">
+          <CardContent className="flex items-center justify-between gap-2">
             <div>
               <p className="text-2xl font-bold text-slate-900">
                 {parcelasPendentesRes.count ?? 0}
               </p>
               <p className="text-xs text-slate-500">parcelas em aberto</p>
             </div>
-            <Button asChild>
+            <Button asChild size="sm">
               <Link href="/admin/parcelas">
-                Gerenciar Parcelas
+                Gerenciar
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-lg">Chave PIX da Atlética</CardTitle>
+              <QrCode className="h-5 w-5 text-emerald-700" />
+            </div>
+            <CardDescription>
+              Configuração da chave recebedora usada no QR Code PIX Estático dos
+              alunos.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex items-center justify-between gap-2">
+            <div>
+              <Badge variant={pixConfigurado ? "success" : "warning"}>
+                {pixConfigurado ? "Configurada" : "Pendente"}
+              </Badge>
+              <p className="mt-1 truncate max-w-[140px] text-xs text-slate-500">
+                {pixRes.data?.chave_pix ?? "Nenhuma chave"}
+              </p>
+            </div>
+            <Button asChild size="sm" variant={pixConfigurado ? "outline" : "default"}>
+              <Link href="/admin/configuracoes">
+                Configurar
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </Button>

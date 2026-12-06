@@ -29,7 +29,6 @@ const navItems = [
     label: "Chave PIX",
     icon: Settings,
     exact: false,
-    soon: "2.3",
   },
 ];
 
@@ -44,22 +43,6 @@ export function AdminNav() {
           const isActive = item.exact
             ? pathname === item.href
             : pathname.startsWith(item.href);
-
-          if (item.soon) {
-            return (
-              <span
-                key={item.href}
-                className="inline-flex cursor-not-allowed items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium text-slate-400"
-                title={`Será habilitado na Etapa ${item.soon}`}
-              >
-                <Icon className="h-4 w-4" />
-                {item.label}
-                <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[10px] text-slate-500">
-                  Etapa {item.soon}
-                </span>
-              </span>
-            );
-          }
 
           return (
             <Link

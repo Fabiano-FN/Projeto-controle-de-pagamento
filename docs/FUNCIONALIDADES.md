@@ -5,16 +5,16 @@
 ---
 
 ## Legenda de Status
-* `[x]` **Definido / Especificado** (Regra de negócio pronta em [ESPECIFICACOES.md](file:///c:/Users/ff_fn/dev/Code/Projetos%20VsCode/Projeto%20controle%20de%20pagamento/ESPECIFICACOES.md))
+* `[x]` **Definido / Especificado** (Regra de negócio pronta em [especificacoes/ESPECIFICACOES.md](./especificacoes/ESPECIFICACOES.md))
 * `[ ]` **A Construir (Pendente de Código)**
 
 ---
 
 ## Fase 0: Concepção e Arquitetura (Concluída)
-- [x] Definição do escopo e regras de negócio do projeto ([Ideia.txt](file:///c:/Users/ff_fn/dev/Code/Projetos%20VsCode/Projeto%20controle%20de%20pagamento/Ideia.txt))
+- [x] Definição do escopo e regras de negócio do projeto ([Ideia.txt](./Ideia.txt))
 - [x] Escolha da Arquitetura (Web Serverless + BaaS)
 - [x] Escolha da Stack (Next.js + TypeScript + Tailwind CSS + Supabase)
-- [x] Especificação técnica e modelo conceitual de dados ([ESPECIFICACOES.md](file:///c:/Users/ff_fn/dev/Code/Projetos%20VsCode/Projeto%20controle%20de%20pagamento/ESPECIFICACOES.md))
+- [x] Especificação técnica e modelo conceitual de dados ([especificacoes/ESPECIFICACOES.md](./especificacoes/ESPECIFICACOES.md))
 
 ---
 
@@ -46,8 +46,11 @@
 - [x] **2.2. Lançamento de Parcelas (Cobranças) em Lote e Individual:**
   - Tela de lançamento com lista dos alunos ativos, botão **"Selecionar Todos"**, filtro por turma e checkboxes individuais para marcar/desmarcar quem entrará no lote (definindo Descrição, Mês de Referência, Valor e Data de Vencimento).
   - Abatimento automático na criação caso o aluno já possua `saldo_credito > 0`.
-- [ ] **2.3. Configuração da Chave PIX da Atlética:**
+- [x] **2.3. Configuração da Chave PIX da Atlética:**
   - Tela simples para o Tesoureiro definir/atualizar a Chave PIX da Atlética, nome do recebedor e cidade (usados na geração do QR Code PIX Estático).
+- [ ] **2.4. Cobranças Recorrentes (Carnê por Período + Geração Automática Mensal — Opção 1C):**
+  - **Carnê por período (1A):** Opção de repetir um lançamento por `X` meses consecutivos (ex.: 3, 6 ou 12 meses) para os alunos selecionados em 1 clique.
+  - **Geração automática mensal (1B):** Cadastro de regras de cobrança recorrente (valor, dia de vencimento, turma alvo ou todos os ativos, período definido com mês início/fim ou contínuo até pausar) executadas automaticamente todo mês via `pg_cron` no Supabase (100% gratuito), com abatimento automático de `saldo_credito > 0`.
 
 ---
 
