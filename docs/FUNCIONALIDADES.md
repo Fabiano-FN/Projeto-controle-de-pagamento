@@ -39,7 +39,7 @@
 ## Fase 2: Módulo do Tesoureiro — Cadastros e Lançamentos
 *Funcionalidades para alimentar o sistema com alunos e cobranças.*
 
-- [ ] **2.1. Gestão de Alunos e Reset de Senha Provisória (Pré-cadastro Individual pelo Tesoureiro):**
+- [x] **2.1. Gestão de Alunos e Reset de Senha Provisória (Pré-cadastro Individual pelo Tesoureiro):**
   - Formulário para cadastrar aluno individualmente (Nome, CPF, E-mail, Turma/Matrícula), gerando senha provisória exibida na hora da criação.
   - Botão **"Copiar Credenciais para WhatsApp"** (já formatado com a URL do site, o e-mail e a senha provisória do aluno).
   - Botão **"Resetar Senha Provisória"** em 1 clique para o tesoureiro gerar uma nova senha temporária exibida na hora caso o aluno esqueça a senha (voltando `precisa_trocar_senha = true` e permitindo copiar a mensagem para o WhatsApp).

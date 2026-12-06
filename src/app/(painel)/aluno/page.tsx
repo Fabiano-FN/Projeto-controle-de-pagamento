@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { UserCheck } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUserAndProfile } from "@/lib/supabase/queries";
 import {
   Card,
   CardContent,
@@ -12,22 +12,21 @@ import { Badge } from "@/components/ui/badge";
 import { LogoutButton } from "@/features/auth/components/logout-button";
 
 export default async function AlunoHomePage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { userId, perfil } = await getCurrentUserAndProfile();
 
-  if (!user) {
+  if (!userId || !perfil) {
     redirect("/login");
   }
 
-  const { data: perfil } = await supabase
-    .from("perfis")
-    .select("nome_completo, email, matricula_ou_turma, saldo_credito")
-    .eq("id", user.id)
-    .single();
+  if (!perfil.ativo) {
+    redirect("/login?erro=conta_desativada");
+  }
 
-  const saldo = Number(perfil?.saldo_credito ?? 0);
+  if (perfil.precisa_trocar_senha) {
+    redirect("/primeiro-acesso");
+  }
+
+  const saldo = Number(perfil.saldo_credito ?? 0);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -42,8 +41,8 @@ export default async function AlunoHomePage() {
                 Portal do Aluno — Atlética Medicina
               </h1>
               <p className="text-xs text-slate-500">
-                {perfil?.nome_completo}
-                {perfil?.matricula_ou_turma
+                {perfil.nome_completo}
+                {perfil.matricula_ou_turma
                   ? ` • ${perfil.matricula_ou_turma}`
                   : ""}
               </p>
@@ -86,4 +85,3 @@ export default async function AlunoHomePage() {
     </div>
   );
 }
-

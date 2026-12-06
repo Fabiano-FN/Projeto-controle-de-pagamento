@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { Users, ArrowRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import {
   Card,
@@ -8,66 +8,56 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { LogoutButton } from "@/features/auth/components/logout-button";
+import { Button } from "@/components/ui/button";
 
 export default async function AdminHomePage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
 
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: perfil } = await supabase
+  const { count: totalAlunosAtivos } = await supabase
     .from("perfis")
-    .select("nome_completo, email, role")
-    .eq("id", user.id)
-    .single();
+    .select("id", { count: "exact", head: true })
+    .eq("role", "aluno")
+    .eq("ativo", true);
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-base font-bold text-slate-900">
-                Painel da Tesouraria
-              </h1>
-              <p className="text-xs text-slate-500">
-                {perfil?.nome_completo} ({perfil?.email})
-              </p>
-            </div>
-          </div>
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-2xl font-bold text-slate-900">
+          Visão Geral da Tesouraria
+        </h2>
+        <p className="text-sm text-slate-500">
+          Acompanhe os cadastros e acesse rapidamente os módulos administrativos.
+        </p>
+      </div>
 
-          <div className="flex items-center gap-3">
-            <Badge variant="success">Tesoureiro (Admin)</Badge>
-            <LogoutButton />
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-4 py-8">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Autenticação e Controle de Acesso Concluídos</CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-lg">Gestão de Alunos</CardTitle>
+              <Users className="h-5 w-5 text-emerald-700" />
+            </div>
             <CardDescription>
-              Você está autenticado na rota protegida <code>/admin</code>. Na
-              Fase 2 adicionaremos aqui o cadastro de alunos, lançamento de
-              parcelas em lote e configuração da Chave PIX.
+              Pré-cadastro individual, edição de turma/CPF e reset de senha
+              provisória com cópia rápida para WhatsApp.
             </CardDescription>
           </CardHeader>
-          <CardContent className="text-sm text-slate-600">
-            Sessão ativa para <strong>{perfil?.nome_completo}</strong>.
+          <CardContent className="flex items-center justify-between">
+            <div>
+              <p className="text-2xl font-bold text-slate-900">
+                {totalAlunosAtivos ?? 0}
+              </p>
+              <p className="text-xs text-slate-500">alunos ativos cadastrados</p>
+            </div>
+            <Button asChild>
+              <Link href="/admin/alunos">
+                Gerenciar Alunos
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
           </CardContent>
         </Card>
-      </main>
+      </div>
     </div>
   );
 }
-

@@ -30,7 +30,9 @@ Aplicação Web Serverless gratuita e de código aberto para gerenciar mensalida
 ## 3. Perfis de Usuário e Permissões (RBAC)
 
 ### 3.1. Tesoureiro (Administrador)
-* Cadastra novos alunos **individualmente** (gerando credenciais provisórias sem exigir confirmação prévia de e-mail, exibindo na tela no momento da criação o card com botão **"Copiar credenciais para WhatsApp"** contendo a URL do site, e-mail e senha provisória).
+* Navega pelo Painel da Tesouraria através de uma barra de navegação superior com sub-rotas dedicadas (`/admin`, `/admin/alunos`, `/admin/parcelas` e `/admin/configuracoes`).
+* Cadastra novos alunos **individualmente** (gerando credenciais provisórias amigáveis no formato `Med@YYYY#X9z` sem exigir confirmação prévia de e-mail, exibindo na tela no momento da criação o card com botão **"Copiar credenciais para WhatsApp"** contendo a URL do site, e-mail e senha provisória).
+* Pode **editar os dados cadastrais** básicos de um aluno (`nome_completo`, `cpf`, `matricula_ou_turma`) e **ativar/desativar** seu perfil (`ativo = true/false`), registrando todas as alterações em `logs_auditoria`.
 * Possui o botão **"Resetar Senha Provisória"** em 1 clique caso o aluno esqueça a senha (ou caso o tesoureiro precise reenviar o acesso), gerando uma nova senha temporária exibida na hora com botão de copiar para WhatsApp + URL do site e voltando `precisa_trocar_senha = true` (nenhuma senha fica armazenada em texto no banco).
 * Lança cobranças/parcelas individuais ou **em lote** (através de tela com lista de alunos ativos, filtro por turma, botão *"Selecionar Todos"* e checkboxes individuais para incluir/desmarcar alunos específicos no lote).
 * Visualiza o painel geral (Dashboard) com filtros por mês, aluno e status (`Pendente`, `Atrasado`, `Em Análise`, `Pago`).

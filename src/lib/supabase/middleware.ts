@@ -2,6 +2,30 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function updateSession(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const isAuthCallback = pathname.startsWith("/auth/callback");
+  const isLoginPage = pathname.startsWith("/login");
+
+  // 1. Libera a rota de callback de autenticação imediatamente
+  if (isAuthCallback) {
+    return NextResponse.next({ request });
+  }
+
+  // 2. Atalho rápido: se não há nenhum cookie de autenticação do Supabase ("sb-"),
+  // evita fazer qualquer requisição de rede ao Supabase!
+  const hasSupabaseCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-"));
+
+  if (!hasSupabaseCookie) {
+    if (!isLoginPage) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      return NextResponse.redirect(url);
+    }
+    return NextResponse.next({ request });
+  }
+
   let supabaseResponse = NextResponse.next({
     request,
   });
@@ -35,80 +59,17 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
+  // 3. Apenas valida/renova o token JWT do usuário (sem consultar a tabela perfis aqui,
+  // pois a verificação de perfil e role já é feita com cache nos Server Components).
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
-  const isAuthCallback = pathname.startsWith("/auth/callback");
-  const isResetPassword = pathname.startsWith("/redefinir-senha");
-  const isLoginPage = pathname.startsWith("/login");
-  const isFirstAccessPage = pathname.startsWith("/primeiro-acesso");
-
-  // Libera a rota de callback de autenticação
-  if (isAuthCallback) {
-    return supabaseResponse;
-  }
-
-  // Se não está logado, redireciona qualquer rota protegida para /login
-  if (!user) {
-    if (!isLoginPage) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/login";
-      return NextResponse.redirect(url);
-    }
-    return supabaseResponse;
-  }
-
-  // Usuário autenticado: busca o perfil no banco para verificar role, ativo e precisa_trocar_senha
-  const { data: perfil } = await supabase
-    .from("perfis")
-    .select("role, precisa_trocar_senha, ativo")
-    .eq("id", user.id)
-    .single();
-
-  // Caso o usuário esteja desativado (ativo = false), encerra a sessão e redireciona para /login
-  if (perfil && !perfil.ativo) {
-    await supabase.auth.signOut();
+  if (!user && !isLoginPage) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.searchParams.set("erro", "conta_desativada");
-    return NextResponse.redirect(url);
-  }
-
-  const role = perfil?.role ?? "aluno";
-  const precisaTrocarSenha = perfil?.precisa_trocar_senha ?? true;
-  const destinoPadrao = role === "admin" ? "/admin" : "/aluno";
-
-  // Permite que o usuário vindo do link de recuperação de e-mail acesse /redefinir-senha
-  if (isResetPassword) {
-    return supabaseResponse;
-  }
-
-  // Regra obrigatória do 1º acesso: se precisa_trocar_senha == true, força ir para /primeiro-acesso
-  if (precisaTrocarSenha && !isFirstAccessPage) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/primeiro-acesso";
-    return NextResponse.redirect(url);
-  }
-
-  // Se já trocou a senha e tentar acessar /primeiro-acesso, /login ou /, envia ao painel do seu perfil
-  if (
-    !precisaTrocarSenha &&
-    (isFirstAccessPage || isLoginPage || pathname === "/")
-  ) {
-    const url = request.nextUrl.clone();
-    url.pathname = destinoPadrao;
-    return NextResponse.redirect(url);
-  }
-
-  // Proteção RBAC entre perfis: aluno não acessa /admin e admin tem rota própria
-  if (pathname.startsWith("/admin") && role !== "admin") {
-    const url = request.nextUrl.clone();
-    url.pathname = "/aluno";
     return NextResponse.redirect(url);
   }
 
   return supabaseResponse;
 }
-
