@@ -25,7 +25,6 @@ const navItems: AlunoNavItem[] = [
     label: "Meus Comprovantes",
     icon: FileCheck2,
     exact: false,
-    soon: "3.3",
   },
 ];
 

@@ -69,7 +69,7 @@
   - Limite de até 3 pagamentos por parcela (caso o 3º pagamento seja menor que o valor restante da parcela, avisa que a diferença será lançada como **saldo negativo** após aprovação).
   - **Compressão automática no navegador** caso o anexo seja Imagem (JPG/PNG $\rightarrow$ WebP leve).
   - **Validação de tamanho máximo** (ex: 500 KB) caso o anexo seja arquivo PDF.
-- [ ] **3.3. Galeria "Meus Comprovantes":**
+- [x] **3.3. Galeria "Meus Comprovantes":**
   - Tela onde o aluno visualiza todos os comprovantes que já enviou, o status de cada um (`Em análise`, `Aprovado`, `Recusado` + motivo da recusa) e pode abrir o arquivo (se ainda não tiver sido expurgado pela regra de 6-12 meses).
 
 ---
