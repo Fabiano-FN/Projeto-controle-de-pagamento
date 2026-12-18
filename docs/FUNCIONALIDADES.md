@@ -58,7 +58,7 @@
 ## Fase 3: Módulo do Aluno — Portal de Consulta, PIX e Envio de Comprovantes
 *Interface focada em celular para os membros da atlética.*
 
-- [ ] **3.1. Meu Painel (Visão do Aluno):**
+- [x] **3.1. Meu Painel (Visão do Aluno):**
   - Card de resumo mostrando: **Saldo do Aluno** (positivo de crédito ou negativo pendente), total pendente em parcelas e alertas de parcelas atrasadas.
   - Lista de parcelas separadas por mês com status claro (`Pendente`, `Atrasado`, `Pago`) e indicador se há comprovante `Aguardando Aprovação`.
   - Exibição detalhada de parcelas parciais (ex: *"Valor Total: R$ 100 | Pago: R$ 40 | Pendente: R$ 60 — 1 de 3 pagamentos utilizados"*).
@@ -107,6 +107,13 @@
   - Barra de uso do Storage no painel do tesoureiro (calculando soma de `comprovante_tamanho_bytes` vs. limite de 1 GB).
   - **Botão de Backup Local:** Permite ao tesoureiro baixar um arquivo `.zip` com os comprovantes de um período/semestre para guardar no computador/HD externo.
   - **Rotina de Limpeza (6 a 12 meses):** Quando o armazenamento atingir $\ge 90\%$, habilitar ação (ou job agendado) que apaga do Supabase Storage os arquivos com mais de 6 a 12 meses, marcando `arquivo_excluido = true` no banco sem apagar os registros contábeis.
+- [ ] **5.4. Divulgação de Portfólio e Post no LinkedIn (ao concluir a v1):**
+  - Atualizar o `README.md` do repositório no GitHub com resumo do problema, arquitetura, prints/GIF do sistema funcionando e link de demonstração (se publicado na Vercel).
+  - Atualizar o currículo (movendo o projeto de *Em desenvolvimento* para concluído/em produção) e o perfil do LinkedIn.
+  - **Programar post no LinkedIn** (sugestão: terça a quinta, 8h–10h ou 12h–13h) destacando:
+    - **Problema:** gestão financeira de mensalidades e comprovantes da atlética.
+    - **Decisões técnicas e entregáveis:** levantamento de requisitos, especificação modular, modelagem relacional no PostgreSQL/Supabase com RBAC + Row Level Security (RLS), geração de PIX estático (BR Code + QR Code), cobranças recorrentes (`pg_cron`) e desenvolvimento assistido por IA com controle de versão semântico.
+    - **Mídia:** 1 print limpo ou vídeo curto (15–30s) do sistema + link do repositório no GitHub.
 
 ---
 

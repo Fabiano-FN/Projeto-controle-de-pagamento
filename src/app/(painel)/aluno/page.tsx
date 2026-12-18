@@ -1,15 +1,26 @@
 import { redirect } from "next/navigation";
-import { UserCheck } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
 import { getCurrentUserAndProfile } from "@/lib/supabase/queries";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { LogoutButton } from "@/features/auth/components/logout-button";
+  AlunoDashboard,
+  type AlunoParcelaItem,
+  type PagamentoAguardandoInfo,
+} from "@/features/portal-aluno/components/aluno-dashboard";
+
+interface RawAlunoParcelaView {
+  id: string;
+  descricao: string;
+  mes_referencia: string;
+  valor_original: number | string;
+  valor_pago_acumulado: number | string;
+  valor_pendente: number | string;
+  valor_transferido_saldo_negativo: number | string;
+  data_vencimento: string;
+  status: "pendente" | "pago";
+  situacao: "pendente" | "atrasado" | "pago";
+  qtd_alocacoes: number;
+  tem_pagamento_em_analise: boolean;
+}
 
 export default async function AlunoHomePage() {
   const { userId, perfil } = await getCurrentUserAndProfile();
@@ -18,70 +29,63 @@ export default async function AlunoHomePage() {
     redirect("/login");
   }
 
-  if (!perfil.ativo) {
-    redirect("/login?erro=conta_desativada");
-  }
+  const supabase = await createClient();
 
-  if (perfil.precisa_trocar_senha) {
-    redirect("/primeiro-acesso");
-  }
+  // RLS + security_invoker garantem no banco que o aluno só enxerga os próprios registros;
+  // filtramos também por aluno_id para o caso de um Admin abrir /aluno para testar a tela.
+  const [parcelasRes, aguardandoRes] = await Promise.all([
+    supabase
+      .from("vw_parcelas_situacao")
+      .select(
+        "id, descricao, mes_referencia, valor_original, valor_pago_acumulado, valor_pendente, valor_transferido_saldo_negativo, data_vencimento, status, situacao, qtd_alocacoes, tem_pagamento_em_analise"
+      )
+      .eq("aluno_id", userId)
+      .order("data_vencimento", { ascending: true }),
+    supabase
+      .from("pagamentos")
+      .select(
+        "id, valor_informado, data_pagamento, parcela_alvo_inicial_id, created_at"
+      )
+      .eq("aluno_id", userId)
+      .eq("status_validacao", "aguardando")
+      .maybeSingle(),
+  ]);
 
-  const saldo = Number(perfil.saldo_credito ?? 0);
+  const parcelas: AlunoParcelaItem[] = (
+    (parcelasRes.data ?? []) as RawAlunoParcelaView[]
+  ).map((p) => ({
+    id: p.id,
+    descricao: p.descricao,
+    mes_referencia: p.mes_referencia,
+    valor_original: Number(p.valor_original ?? 0),
+    valor_pago_acumulado: Number(p.valor_pago_acumulado ?? 0),
+    valor_pendente: Number(p.valor_pendente ?? 0),
+    valor_transferido_saldo_negativo: Number(
+      p.valor_transferido_saldo_negativo ?? 0
+    ),
+    data_vencimento: p.data_vencimento,
+    status: p.status,
+    situacao: p.situacao,
+    qtd_alocacoes: Number(p.qtd_alocacoes ?? 0),
+    tem_pagamento_em_analise: Boolean(p.tem_pagamento_em_analise),
+  }));
+
+  const pagamentoEmAnalise: PagamentoAguardandoInfo | null = aguardandoRes.data
+    ? {
+        id: aguardandoRes.data.id,
+        valor_informado: Number(aguardandoRes.data.valor_informado ?? 0),
+        data_pagamento: aguardandoRes.data.data_pagamento,
+        parcela_alvo_inicial_id: aguardandoRes.data.parcela_alvo_inicial_id,
+        created_at: aguardandoRes.data.created_at,
+      }
+    : null;
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
-              <UserCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-base font-bold text-slate-900">
-                Portal do Aluno — Atlética Medicina
-              </h1>
-              <p className="text-xs text-slate-500">
-                {perfil.nome_completo}
-                {perfil.matricula_ou_turma
-                  ? ` • ${perfil.matricula_ou_turma}`
-                  : ""}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Badge variant="secondary">Membro</Badge>
-            <LogoutButton />
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
-        <Card>
-          <CardHeader>
-            <CardTitle>Meu Saldo na Atlética</CardTitle>
-            <CardDescription>
-              Créditos acumulados ou saldo pendente de parcelas anteriores
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p
-              className={`text-2xl font-bold ${
-                saldo < 0
-                  ? "text-red-600"
-                  : saldo > 0
-                  ? "text-emerald-700"
-                  : "text-slate-800"
-              }`}
-            >
-              {saldo.toLocaleString("pt-BR", {
-                style: "currency",
-                currency: "BRL",
-              })}
-            </p>
-          </CardContent>
-        </Card>
-      </main>
-    </div>
+    <AlunoDashboard
+      nomeCompleto={perfil.nome_completo}
+      saldoCredito={Number(perfil.saldo_credito ?? 0)}
+      parcelas={parcelas}
+      pagamentoEmAnalise={pagamentoEmAnalise}
+    />
   );
 }

@@ -27,6 +27,6 @@
 ## 2. Aluno (Membro Comum)
 * No primeiro login (ou após um reset pelo tesoureiro), é **obrigado a redefinir a senha temporária** em `/primeiro-acesso`, respeitando a regra de complexidade forte: **mínimo de 8 caracteres, contendo pelo menos 1 letra maiúscula, 1 letra minúscula, 1 número e 1 símbolo especial** (mais confirmação de senha idêntica).
 * Pode recuperar sua senha de forma autônoma na tela de login clicando em **"Esqueci minha senha"** (recebendo link de redefinição por e-mail do Supabase) ou solicitando uma nova senha provisória ao Tesoureiro.
-* Visualiza **exclusivamente** suas próprias parcelas, seu histórico de pagamentos, seus comprovantes anexados e seu **saldo de crédito** atual.
+* Visualiza **exclusivamente** suas próprias parcelas (em interface Mobile-First com filtro padrão em **"Em Aberto"** e troca rápida para *"Todas"* ou *"Pagas"*), seu histórico de pagamentos, seus comprovantes anexados e seu **saldo de crédito** atual.
 * Gera o **QR Code PIX Estático e o código "Pix Copia e Cola"** direto pelo aplicativo (com o valor exato da parcela ou do pagamento parcial desejado, apontando para a chave PIX oficial da Atlética).
 * Envia comprovantes de pagamento manualmente após realizar o PIX (PDF com tamanho limite ou Imagem comprimida automaticamente no navegador antes do upload).
