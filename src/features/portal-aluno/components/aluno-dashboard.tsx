@@ -25,6 +25,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  PagarParcelaDialog,
+  type PixAtleticaConfig,
+} from "@/features/portal-aluno/components/pagar-parcela-dialog";
 
 export interface AlunoParcelaItem {
   id: string;
@@ -50,22 +54,29 @@ export interface PagamentoAguardandoInfo {
 }
 
 interface AlunoDashboardProps {
+  alunoId: string;
   nomeCompleto: string;
   saldoCredito: number;
   parcelas: AlunoParcelaItem[];
   pagamentoEmAnalise: PagamentoAguardandoInfo | null;
+  pixConfig: PixAtleticaConfig;
 }
 
 type FiltroStatus = "abertas" | "todas" | "pagas";
 
 export function AlunoDashboard({
+  alunoId,
   nomeCompleto,
   saldoCredito,
   parcelas,
   pagamentoEmAnalise,
+  pixConfig,
 }: AlunoDashboardProps) {
   // Padrão aprovado: abre filtrado em "Em Aberto" (atrasadas + pendentes)
   const [filtro, setFiltro] = useState<FiltroStatus>("abertas");
+  const [parcelaSelecionada, setParcelaSelecionada] =
+    useState<AlunoParcelaItem | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const stats = useMemo(() => {
     const abertas = parcelas.filter((p) => p.situacao !== "pago");
@@ -130,6 +141,23 @@ export function AlunoDashboard({
           Acompanhe suas mensalidades, saldo e comprovantes na Atlética.
         </p>
       </div>
+
+      {/* Banner de sucesso após envio de comprovante */}
+      {successMessage && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 shadow-sm">
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+            <span>{successMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessMessage(null)}
+            className="text-xs underline shrink-0"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
 
       {/* Banner de Comprovante em Análise (Trava de 1 pagamento por vez) */}
       {pagamentoEmAnalise && (
@@ -495,23 +523,24 @@ export function AlunoDashboard({
                       </div>
                     )}
 
-                  {/* Botão de Ação (será conectado ao Modal PIX + Comprovante na Etapa 3.2) */}
+                  {/* Botão de Ação: PIX Estático + Upload de Comprovante (Etapa 3.2) */}
                   {isAberta && (
                     <div className="pt-1">
                       <Button
                         type="button"
                         className="w-full sm:w-auto"
-                        disabled
+                        disabled={Boolean(pagamentoEmAnalise)}
+                        onClick={() => setParcelaSelecionada(parcela)}
                         title={
                           pagamentoEmAnalise
                             ? "Aguarde a avaliação do seu comprovante atual"
-                            : "Fluxo de PIX Estático e envio de comprovante será habilitado na Etapa 3.2"
+                            : "Gerar QR Code PIX e enviar comprovante"
                         }
                       >
                         <QrCode className="h-4 w-4" />
                         {pagamentoEmAnalise
                           ? "Aguardando Análise do Comprovante Atual"
-                          : "Pagar com PIX (Etapa 3.2)"}
+                          : "Pagar com PIX / Enviar Comprovante"}
                       </Button>
                     </div>
                   )}
@@ -521,6 +550,16 @@ export function AlunoDashboard({
           })}
         </div>
       )}
+
+      {/* Modal de PIX Estático + Envio de Comprovante */}
+      <PagarParcelaDialog
+        parcela={parcelaSelecionada}
+        alunoId={alunoId}
+        saldoCredito={saldoCredito}
+        pixConfig={pixConfig}
+        onClose={() => setParcelaSelecionada(null)}
+        onSuccess={(msg) => setSuccessMessage(msg)}
+      />
     </div>
   );
 }

@@ -62,7 +62,7 @@
   - Card de resumo mostrando: **Saldo do Aluno** (positivo de crédito ou negativo pendente), total pendente em parcelas e alertas de parcelas atrasadas.
   - Lista de parcelas separadas por mês com status claro (`Pendente`, `Atrasado`, `Pago`) e indicador se há comprovante `Aguardando Aprovação`.
   - Exibição detalhada de parcelas parciais (ex: *"Valor Total: R$ 100 | Pago: R$ 40 | Pendente: R$ 60 — 1 de 3 pagamentos utilizados"*).
-- [ ] **3.2. Gerador de PIX Estático (QR Code + Copia e Cola) e Upload de Comprovante:**
+- [x] **3.2. Gerador de PIX Estático (QR Code + Copia e Cola) e Upload de Comprovante:**
   - Seleção da parcela a pagar + preenchimento do valor pago.
   - **Trava de 1 pagamento por vez:** bloqueia novo envio caso o aluno já possua um pagamento com status `Aguardando Aprovação` (liberando somente após o tesoureiro aprovar ou recusar).
   - Geração instantânea na tela do **QR Code PIX Estático** e botão **"Pix Copia e Cola"** (padrão BR Code do Banco Central, 100% gratuito) já com o valor informado e a chave da Atlética.

@@ -6,6 +6,7 @@ import {
   type AlunoParcelaItem,
   type PagamentoAguardandoInfo,
 } from "@/features/portal-aluno/components/aluno-dashboard";
+import { type PixAtleticaConfig } from "@/features/portal-aluno/components/pagar-parcela-dialog";
 
 interface RawAlunoParcelaView {
   id: string;
@@ -31,9 +32,8 @@ export default async function AlunoHomePage() {
 
   const supabase = await createClient();
 
-  // RLS + security_invoker garantem no banco que o aluno só enxerga os próprios registros;
-  // filtramos também por aluno_id para o caso de um Admin abrir /aluno para testar a tela.
-  const [parcelasRes, aguardandoRes] = await Promise.all([
+  // RLS + security_invoker garantem no banco que o aluno só enxerga os próprios registros.
+  const [parcelasRes, aguardandoRes, pixRes] = await Promise.all([
     supabase
       .from("vw_parcelas_situacao")
       .select(
@@ -49,6 +49,11 @@ export default async function AlunoHomePage() {
       .eq("aluno_id", userId)
       .eq("status_validacao", "aguardando")
       .maybeSingle(),
+    supabase
+      .from("configuracoes_atletica")
+      .select("chave_pix, nome_beneficiario, cidade_beneficiario")
+      .eq("id", 1)
+      .single(),
   ]);
 
   const parcelas: AlunoParcelaItem[] = (
@@ -80,12 +85,20 @@ export default async function AlunoHomePage() {
       }
     : null;
 
+  const pixConfig: PixAtleticaConfig = {
+    chave_pix: pixRes.data?.chave_pix ?? null,
+    nome_beneficiario: pixRes.data?.nome_beneficiario ?? null,
+    cidade_beneficiario: pixRes.data?.cidade_beneficiario ?? null,
+  };
+
   return (
     <AlunoDashboard
+      alunoId={userId}
       nomeCompleto={perfil.nome_completo}
       saldoCredito={Number(perfil.saldo_credito ?? 0)}
       parcelas={parcelas}
       pagamentoEmAnalise={pagamentoEmAnalise}
+      pixConfig={pixConfig}
     />
   );
 }
