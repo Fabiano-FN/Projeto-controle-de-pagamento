@@ -80,7 +80,7 @@
 - [x] **4.1. Fila de Aprovação de Pagamentos:**
   - Tela para o tesoureiro listar todos os pagamentos com status `Aguardando Aprovação`.
   - Visualizador rápido do comprovante (imagem ou PDF) lado a lado com o valor informado pelo aluno (e alerta caso o hash do comprovante seja duplicado).
-- [ ] **4.2. Lógica de Aprovação (Transação SQL / RPC `aprovar_pagamento` pronta em `schema.sql` — falta integrar na UI):**
+- [x] **4.2. Lógica de Aprovação (Transação SQL / RPC `aprovar_pagamento` integrada na UI):**
   - Ao clicar em **Aprovar** (sempre utilizando exatamente o `valor_informado` pelo aluno):
     1. Registra auditoria (`avaliado_por`, `data_avaliacao`, log em `logs_auditoria`).
     2. **Quitação de Saldo Negativo Anterior (Opção A):** Se o aluno possuir `saldo_credito < 0`, utiliza primeiro o valor do pagamento para abater/zerar o saldo negativo antes de alocar nas parcelas (se o pagamento for 100% consumido pelo saldo negativo, ele não consome tentativa da parcela alvo).

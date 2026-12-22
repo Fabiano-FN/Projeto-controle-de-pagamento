@@ -32,6 +32,7 @@ interface RawPagamentoFilaRow {
 
 interface RawParcelaSituacaoRow {
   id: string;
+  aluno_id?: string;
   descricao: string;
   mes_referencia: string;
   valor_original: number | string;
@@ -40,6 +41,7 @@ interface RawParcelaSituacaoRow {
   data_vencimento: string;
   situacao: "pendente" | "atrasado" | "pago";
   qtd_alocacoes: number | string;
+  created_at: string;
 }
 
 interface RawHashMatchRow {
@@ -107,6 +109,10 @@ export default async function AdminAprovacoesPage() {
     )
   );
 
+  const alunoIds = Array.from(
+    new Set(rows.map((r) => r.aluno_id).filter(Boolean))
+  );
+
   const hashes = Array.from(
     new Set(
       rows
@@ -115,14 +121,25 @@ export default async function AdminAprovacoesPage() {
     )
   );
 
-  const [parcelasRes, hashesRes] = await Promise.all([
+  const [parcelasRes, parcelasAlunosRes, hashesRes] = await Promise.all([
     parcelaIds.length > 0
       ? supabase
           .from("vw_parcelas_situacao")
           .select(
-            "id, descricao, mes_referencia, valor_original, valor_pago_acumulado, valor_pendente, data_vencimento, situacao, qtd_alocacoes"
+            "id, descricao, mes_referencia, valor_original, valor_pago_acumulado, valor_pendente, data_vencimento, situacao, qtd_alocacoes, created_at"
           )
           .in("id", parcelaIds)
+      : Promise.resolve({ data: [], error: null }),
+    alunoIds.length > 0
+      ? supabase
+          .from("vw_parcelas_situacao")
+          .select(
+            "id, aluno_id, descricao, mes_referencia, valor_original, valor_pago_acumulado, valor_pendente, data_vencimento, situacao, qtd_alocacoes, created_at"
+          )
+          .in("aluno_id", alunoIds)
+          .eq("status", "pendente")
+          .order("data_vencimento", { ascending: true })
+          .order("created_at", { ascending: true })
       : Promise.resolve({ data: [], error: null }),
     hashes.length > 0
       ? supabase
@@ -152,6 +169,12 @@ export default async function AdminAprovacoesPage() {
     );
   }
 
+  if (parcelasAlunosRes.error) {
+    throw new Error(
+      `Erro ao carregar parcelas pendentes dos alunos: ${parcelasAlunosRes.error.message}`
+    );
+  }
+
   if (hashesRes.error) {
     throw new Error(
       `Erro ao verificar hashes duplicados: ${hashesRes.error.message}`
@@ -170,7 +193,28 @@ export default async function AdminAprovacoesPage() {
       data_vencimento: p.data_vencimento,
       situacao: p.situacao,
       qtd_alocacoes: Number(p.qtd_alocacoes ?? 0),
+      created_at: p.created_at,
     });
+  }
+
+  const parcelasPorAlunoMap = new Map<string, FilaAprovacaoParcela[]>();
+  for (const p of (parcelasAlunosRes.data ??
+    []) as unknown as RawParcelaSituacaoRow[]) {
+    if (!p.aluno_id) continue;
+    const list = parcelasPorAlunoMap.get(p.aluno_id) ?? [];
+    list.push({
+      id: p.id,
+      descricao: p.descricao,
+      mes_referencia: p.mes_referencia,
+      valor_original: Number(p.valor_original ?? 0),
+      valor_pago_acumulado: Number(p.valor_pago_acumulado ?? 0),
+      valor_pendente: Number(p.valor_pendente ?? 0),
+      data_vencimento: p.data_vencimento,
+      situacao: p.situacao,
+      qtd_alocacoes: Number(p.qtd_alocacoes ?? 0),
+      created_at: p.created_at,
+    });
+    parcelasPorAlunoMap.set(p.aluno_id, list);
   }
 
   const hashesMap = new Map<string, RawHashMatchRow[]>();
@@ -221,6 +265,7 @@ export default async function AdminAprovacoesPage() {
       parcela_alvo: row.parcela_alvo_inicial_id
         ? parcelasMap.get(row.parcela_alvo_inicial_id) ?? null
         : null,
+      parcelas_pendentes_aluno: parcelasPorAlunoMap.get(row.aluno_id) ?? [],
       duplicados,
     };
   });

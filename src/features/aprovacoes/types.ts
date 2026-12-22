@@ -41,6 +41,7 @@ export interface FilaAprovacaoParcela {
   data_vencimento: string;
   situacao: "pendente" | "atrasado" | "pago";
   qtd_alocacoes: number;
+  created_at: string;
 }
 
 export interface FilaAprovacaoItem {
@@ -55,5 +56,50 @@ export interface FilaAprovacaoItem {
   arquivo_excluido: boolean;
   aluno: FilaAprovacaoAluno;
   parcela_alvo: FilaAprovacaoParcela | null;
+  parcelas_pendentes_aluno: FilaAprovacaoParcela[];
   duplicados: DuplicadoHashOcorrencia[];
+}
+
+export interface AprovacaoAlocacaoResumo {
+  parcela_id: string;
+  mes_referencia: string;
+  valor_alocado: number;
+  quitou: boolean;
+  saldo_negativo_gerado?: number;
+}
+
+export interface AprovacaoResultado {
+  pagamento_id: string;
+  saldo_negativo_quitado: number;
+  alocacoes: AprovacaoAlocacaoResumo[];
+  saldo_gerado: number;
+  saldo_negativo_gerado: number;
+}
+
+export interface AprovacaoSimulacaoAlocacao {
+  parcela_id: string;
+  descricao: string;
+  mes_referencia: string;
+  valor_alocado: number;
+  quitou: boolean;
+  is_parcela_alvo: boolean;
+  tentativa_numero: number;
+  saldo_negativo_gerado?: number;
+}
+
+export interface AprovacaoSimulacao {
+  valor_informado: number;
+  saldo_anterior: number;
+  saldo_negativo_quitado: number;
+  alocacoes: AprovacaoSimulacaoAlocacao[];
+  saldo_gerado: number;
+  saldo_negativo_gerado: number;
+  saldo_final_estimado: number;
+  consumido_integralmente_por_saldo_negativo: boolean;
+  cascata_interrompida_por_limite: boolean;
+  parcela_interrupcao?: {
+    id: string;
+    descricao: string;
+    mes_referencia: string;
+  };
 }

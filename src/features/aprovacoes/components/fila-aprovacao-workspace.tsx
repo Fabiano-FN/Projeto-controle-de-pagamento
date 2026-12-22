@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -14,15 +15,19 @@ import {
   Search,
   User,
   Wallet,
+  X,
+  XCircle,
 } from "lucide-react";
 import {
   formatCurrencyBRL,
   formatDateBR,
   formatMesReferencia,
 } from "@/features/parcelas/validations/parcela";
+import { AprovarPagamentoDialog } from "@/features/aprovacoes/components/aprovar-pagamento-dialog";
 import { ComprovantePreviewPane } from "@/features/aprovacoes/components/comprovante-preview-pane";
 import {
   getDuplicidadeSeveridade,
+  type AprovacaoResultado,
   type FilaAprovacaoItem,
   type StatusValidacao,
 } from "@/features/aprovacoes/types";
@@ -69,12 +74,19 @@ function formatDateTimeBR(isoTimestamp: string): string {
 }
 
 export function FilaAprovacaoWorkspace({ itens }: FilaAprovacaoWorkspaceProps) {
+  const router = useRouter();
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<FiltroFila>("todos");
   const [selectedId, setSelectedId] = useState<string | null>(
     itens[0]?.id ?? null
   );
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+  const [aprovarDialogOpen, setAprovarDialogOpen] = useState(false);
+  const [ultimoFeedback, setUltimoFeedback] = useState<{
+    alunoNome: string;
+    valorInformado: number;
+    resultado: AprovacaoResultado;
+  } | null>(null);
 
   const resumo = useMemo(() => {
     const totalValor = itens.reduce((acc, i) => acc + i.valor_informado, 0);
@@ -152,7 +164,7 @@ export function FilaAprovacaoWorkspace({ itens }: FilaAprovacaoWorkspaceProps) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (itensFiltrados.length <= 1) return;
+      if (aprovarDialogOpen || itensFiltrados.length <= 1) return;
 
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
@@ -179,11 +191,28 @@ export function FilaAprovacaoWorkspace({ itens }: FilaAprovacaoWorkspaceProps) {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [itensFiltrados, selectedItem]);
+  }, [aprovarDialogOpen, itensFiltrados, selectedItem]);
 
   const handleSelectItem = (id: string) => {
     setSelectedId(id);
     setMobileDetailOpen(true);
+  };
+
+  const handleApproved = (
+    resultado: AprovacaoResultado,
+    itemAprovado: FilaAprovacaoItem
+  ) => {
+    setAprovarDialogOpen(false);
+    setMobileDetailOpen(false);
+    setUltimoFeedback({
+      alunoNome: itemAprovado.aluno.nome_completo,
+      valorInformado: itemAprovado.valor_informado,
+      resultado,
+    });
+
+    const proximoItem = itensFiltrados.find((i) => i.id !== itemAprovado.id);
+    setSelectedId(proximoItem?.id ?? null);
+    router.refresh();
   };
 
   return (
@@ -223,6 +252,73 @@ export function FilaAprovacaoWorkspace({ itens }: FilaAprovacaoWorkspaceProps) {
           )}
         </div>
       </div>
+
+      {ultimoFeedback && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+              <div className="space-y-1">
+                <p className="font-semibold">
+                  Pagamento de {ultimoFeedback.alunoNome} aprovado (
+                  {formatCurrencyBRL(ultimoFeedback.valorInformado)})
+                </p>
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-emerald-800">
+                  {ultimoFeedback.resultado.saldo_negativo_quitado > 0 && (
+                    <span>
+                      Quitou saldo negativo:{" "}
+                      <strong>
+                        {formatCurrencyBRL(
+                          ultimoFeedback.resultado.saldo_negativo_quitado
+                        )}
+                      </strong>
+                    </span>
+                  )}
+                  {ultimoFeedback.resultado.alocacoes.length > 0 && (
+                    <span>
+                      Alocações:{" "}
+                      {ultimoFeedback.resultado.alocacoes
+                        .map(
+                          (a) =>
+                            `${formatMesReferencia(a.mes_referencia)} (${formatCurrencyBRL(
+                              a.valor_alocado
+                            )}${a.quitou ? " • quitada" : " • parcial"})`
+                        )
+                        .join(", ")}
+                    </span>
+                  )}
+                  {ultimoFeedback.resultado.saldo_gerado > 0 && (
+                    <span>
+                      Crédito gerado:{" "}
+                      <strong>
+                        {formatCurrencyBRL(ultimoFeedback.resultado.saldo_gerado)}
+                      </strong>
+                    </span>
+                  )}
+                  {ultimoFeedback.resultado.saldo_negativo_gerado > 0 && (
+                    <span className="text-amber-800">
+                      Saldo negativo gerado (3º pag. menor):{" "}
+                      <strong>
+                        {formatCurrencyBRL(
+                          ultimoFeedback.resultado.saldo_negativo_gerado
+                        )}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setUltimoFeedback(null)}
+              className="rounded-md p-1 text-emerald-700 hover:bg-emerald-100"
+              aria-label="Fechar aviso"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {itens.length === 0 ? (
         <Card>
@@ -474,7 +570,7 @@ export function FilaAprovacaoWorkspace({ itens }: FilaAprovacaoWorkspaceProps) {
                                     )}
                                   >
                                     {isCritico
-                                      ? "Este arquivo já aparece em outro pagamento aprovado ou aguardando análise. Na etapa 4.2, será exigida confirmação explícita antes de liberar a aprovação."
+                                      ? "Este arquivo já aparece em outro pagamento aprovado ou aguardando análise. Será exigida confirmação explícita antes de liberar a aprovação."
                                       : "Este arquivo corresponde apenas a envio(s) recusado(s) anteriormente (cenário comum quando o aluno corrige o valor informado e reenvia o mesmo comprovante)."}
                                   </p>
                                 </div>
@@ -717,15 +813,40 @@ export function FilaAprovacaoWorkspace({ itens }: FilaAprovacaoWorkspaceProps) {
                         </div>
                       </div>
 
-                      {/* Rodapé de escopo 4.1 */}
-                      <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
-                        <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
-                        <span>
-                          <strong>Etapa 4.1 (Visualização e Conferência):</strong>{" "}
-                          as ações de <strong>Aprovar</strong> e{" "}
-                          <strong>Recusar</strong> serão integradas nas etapas{" "}
-                          <strong>4.2</strong> e <strong>4.3</strong>.
-                        </span>
+                      {/* Barra de ações (Etapa 4.2 — Aprovação; 4.3 — Recusa) */}
+                      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="text-xs text-slate-600">
+                          <p className="font-semibold text-slate-800">
+                            Decisão da Tesouraria
+                          </p>
+                          <p>
+                            A aprovação utiliza exatamente{" "}
+                            <strong>
+                              {formatCurrencyBRL(selectedItem.valor_informado)}
+                            </strong>{" "}
+                            (informado pelo aluno).
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled
+                            title="Será integrado na Etapa 4.3"
+                          >
+                            <XCircle className="mr-1.5 h-4 w-4" />
+                            Recusar (Etapa 4.3)
+                          </Button>
+                          <Button
+                            type="button"
+                            onClick={() => setAprovarDialogOpen(true)}
+                            className="bg-emerald-700 text-white hover:bg-emerald-800"
+                          >
+                            <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                            Aprovar pagamento
+                          </Button>
+                        </div>
                       </div>
                     </CardContent>
                   </Card>
@@ -735,6 +856,13 @@ export function FilaAprovacaoWorkspace({ itens }: FilaAprovacaoWorkspaceProps) {
           )}
         </>
       )}
+
+      <AprovarPagamentoDialog
+        open={aprovarDialogOpen}
+        onOpenChange={setAprovarDialogOpen}
+        item={selectedItem}
+        onApproved={handleApproved}
+      />
     </div>
   );
 }
