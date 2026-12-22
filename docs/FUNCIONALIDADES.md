@@ -77,7 +77,7 @@
 ## Fase 4: Motor Financeiro e Aprovação pelo Tesoureiro (Coração do Sistema)
 *Regras críticas de validação, cascata, saldo e auditoria.*
 
-- [ ] **4.1. Fila de Aprovação de Pagamentos:**
+- [x] **4.1. Fila de Aprovação de Pagamentos:**
   - Tela para o tesoureiro listar todos os pagamentos com status `Aguardando Aprovação`.
   - Visualizador rápido do comprovante (imagem ou PDF) lado a lado com o valor informado pelo aluno (e alerta caso o hash do comprovante seja duplicado).
 - [ ] **4.2. Lógica de Aprovação (Transação SQL / RPC `aprovar_pagamento` pronta em `schema.sql` — falta integrar na UI):**

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Users, Receipt, QrCode, ArrowRight } from "lucide-react";
+import { Users, Receipt, QrCode, ArrowRight, CheckCircle2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import {
   Card,
@@ -14,26 +14,32 @@ import { Button } from "@/components/ui/button";
 export default async function AdminHomePage() {
   const supabase = await createClient();
 
-  const [alunosRes, parcelasPendentesRes, pixRes] = await Promise.all([
-    supabase
-      .from("perfis")
-      .select("id", { count: "exact", head: true })
-      .eq("role", "aluno")
-      .eq("ativo", true),
-    supabase
-      .from("parcelas")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "pendente"),
-    supabase
-      .from("configuracoes_atletica")
-      .select("chave_pix, nome_beneficiario")
-      .eq("id", 1)
-      .single(),
-  ]);
+  const [alunosRes, parcelasPendentesRes, pixRes, aprovacoesPendentesRes] =
+    await Promise.all([
+      supabase
+        .from("perfis")
+        .select("id", { count: "exact", head: true })
+        .eq("role", "aluno")
+        .eq("ativo", true),
+      supabase
+        .from("parcelas")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "pendente"),
+      supabase
+        .from("configuracoes_atletica")
+        .select("chave_pix, nome_beneficiario")
+        .eq("id", 1)
+        .single(),
+      supabase
+        .from("pagamentos")
+        .select("id", { count: "exact", head: true })
+        .eq("status_validacao", "aguardando"),
+    ]);
 
   const pixConfigurado = Boolean(
     pixRes.data?.chave_pix && pixRes.data?.nome_beneficiario
   );
+  const qtdAprovacoes = aprovacoesPendentesRes.count ?? 0;
 
   return (
     <div className="space-y-6">
@@ -46,7 +52,42 @@ export default async function AdminHomePage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-lg">Fila de Aprovação</CardTitle>
+              <CheckCircle2 className="h-5 w-5 text-emerald-700" />
+            </div>
+            <CardDescription>
+              Conferência de comprovantes enviados pelos alunos com alerta de
+              duplicidade e contexto financeiro.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-2xl font-bold text-slate-900">
+                {qtdAprovacoes}
+              </p>
+              <p className="text-xs text-slate-500">
+                {qtdAprovacoes === 1
+                  ? "pagamento aguardando"
+                  : "pagamentos aguardando"}
+              </p>
+            </div>
+            <Button
+              asChild
+              size="sm"
+              variant={qtdAprovacoes > 0 ? "default" : "outline"}
+            >
+              <Link href="/admin/aprovacoes">
+                Revisar fila
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between">

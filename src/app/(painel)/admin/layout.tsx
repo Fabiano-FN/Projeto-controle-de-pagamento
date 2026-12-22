@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
 import { getCurrentUserAndProfile } from "@/lib/supabase/queries";
 import { Badge } from "@/components/ui/badge";
 import { LogoutButton } from "@/features/auth/components/logout-button";
@@ -28,6 +29,12 @@ export default async function AdminLayout({
     redirect("/aluno");
   }
 
+  const supabase = await createClient();
+  const { count: pendingAprovacoesCount } = await supabase
+    .from("pagamentos")
+    .select("id", { count: "exact", head: true })
+    .eq("status_validacao", "aguardando");
+
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="border-b bg-white">
@@ -52,7 +59,7 @@ export default async function AdminLayout({
           </div>
         </div>
 
-        <AdminNav />
+        <AdminNav pendingAprovacoesCount={pendingAprovacoesCount ?? 0} />
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
